@@ -65,6 +65,29 @@ header .container-fluid > div { display:flex; flex-wrap:wrap; gap:.5rem; }
 @media (min-width:576px) { .grid { grid-template-columns:minmax(0,1fr) 130px; } .stats { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (min-width:768px) { .app-nav { flex-wrap:wrap; overflow:visible; } .mobile-records table { display:table; } .mobile-records tbody { display:table-row-group; } .mobile-records tr { display:table-row; border:0; padding:0; margin:0; } .mobile-records td { display:table-cell; width:auto; padding:.85rem .55rem; border-bottom:1px solid var(--bs-border-color); } .mobile-records thead { display:table-header-group; } .mobile-records td[data-label]::before { display:none; } .mobile-records .row-actions { display:table-cell; border-top:0; padding:.85rem .55rem; text-align:right; } }
 
+
+/* Mobile-first application shell, with no client-side JavaScript dependency. */
+.site-shell { min-height:100vh; display:flex; flex-direction:column; }
+.site-header { background:var(--bs-body-bg); border-bottom:1px solid var(--bs-border-color); }
+.site-header-inner { width:100%; max-width:1120px; margin:auto; padding:.85rem .75rem; display:flex; flex-direction:column; align-items:stretch; gap:.85rem; }
+.site-brand { display:inline-flex; align-items:center; gap:.65rem; color:var(--bs-body-color); font-weight:750; font-size:1.05rem; text-decoration:none; line-height:1.15; width:max-content; }
+.site-brand:hover { color:var(--bs-body-color); }
+.site-brand small { display:block; font-size:.7rem; font-weight:500; color:var(--bs-secondary-color); margin-top:.15rem; }
+.site-brand-icon { width:40px; height:40px; display:inline-flex; justify-content:center; align-items:center; border-radius:.8rem; background:#4256d6; color:white; font-size:1.2rem; }
+.site-user-nav { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; min-width:0; }
+.site-nav-link { display:inline-flex; align-items:center; min-height:44px; padding:.5rem .7rem; text-decoration:none; border-radius:.6rem; color:var(--bs-body-color); font-weight:600; }
+.site-nav-link:hover { background:var(--bs-tertiary-bg); }
+.site-user-name { font-size:.85rem; color:var(--bs-secondary-color); overflow-wrap:anywhere; min-width:0; }
+.site-logout { min-height:44px; }
+.site-shell > main { flex:1 0 auto; width:100%; }
+.site-footer { border-top:1px solid var(--bs-border-color); background:var(--bs-body-bg); color:var(--bs-secondary-color); font-size:.8rem; }
+.site-footer-inner { max-width:1120px; margin:auto; padding:1.15rem .75rem; display:flex; flex-direction:column; gap:.45rem; }
+.site-footer a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+@media (min-width:768px) {
+  .site-header-inner { flex-direction:row; align-items:center; justify-content:space-between; padding:1rem; }
+  .site-user-nav { justify-content:flex-end; }
+  .site-footer-inner { flex-direction:row; align-items:center; justify-content:space-between; padding:1.15rem 1rem; }
+}
 `;
 
 interface PageOptions {
@@ -77,17 +100,25 @@ interface PageOptions {
 
 export function page(opts: PageOptions, body: string): string {
   const nav = opts.user
-    ? `<div>${opts.user.role === 'ADMIN' ? '<a href="/admin/users">Manage users</a> · ' : ''}<span class="muted">${esc(opts.user.username)}</span>
+    ? `<nav class="site-user-nav" aria-label="Account navigation">
+       <a class="site-nav-link" href="/account">Dashboard</a>
+       ${opts.user.role === 'ADMIN' ? '<a class="site-nav-link" href="/admin/users">Users</a>' : ''}
+       <span class="site-user-name" title="${esc(opts.user.username)}">${esc(opts.user.username)}</span>
        <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="${esc(opts.csrf)}">
-       <button class="secondary" type="submit">Log out</button></form></div>`
-    : '';
+       <button class="secondary site-logout" type="submit">Log out</button></form></nav>`
+    : '<nav class="site-user-nav" aria-label="Account navigation"><a class="site-nav-link" href="/login">Sign in</a></nav>';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(opts.title)} · mcp-imap</title><link rel="stylesheet" href="/static/bootstrap.min.css"><link rel="stylesheet" href="/static/style.css"></head>
-<body data-bs-theme="auto"><header class="navbar px-3 py-3"><div class="container-fluid"><a class="brand" href="/account">✉ MCP IMAP</a><div class="d-flex align-items-center gap-3">${nav}</div></div></header>
-<main>${opts.error ? `<div class="error">${esc(opts.error)}</div>` : ''}${
-    opts.notice ? `<div class="notice">${esc(opts.notice)}</div>` : ''
-  }${body}</main></body></html>`;
+<body data-bs-theme="light"><div class="site-shell">
+<header class="site-header"><div class="site-header-inner">
+<a class="site-brand" href="/account" aria-label="MCP IMAP home"><span class="site-brand-icon" aria-hidden="true">✉</span><span>MCP IMAP<small>Mail integration</small></span></a>
+${nav}</div></header>
+<main id="main-content">${opts.error ? `<div class="error" role="alert">${esc(opts.error)}</div>` : ''}${
+    opts.notice ? `<div class="notice" role="status">${esc(opts.notice)}</div>` : ''
+  }${body}</main>
+<footer class="site-footer"><div class="site-footer-inner"><span>© ${new Date().getFullYear()} MCP IMAP</span><span>Secure mailbox integrations</span><a href="#main-content">Back to top ↑</a></div></footer>
+</div></body></html>`;
 }
 
 function signInContext(host: string, clientName?: string): string {
