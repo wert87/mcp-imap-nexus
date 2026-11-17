@@ -361,7 +361,7 @@ export class Store {
 
   // ---- Long-lived personal API tokens ------------------------------------------------------
 
-  createApiToken(userId: number, name: string, lifetimeSeconds: number | null): string {
+  createApiToken(userId: number, name: string, lifetimeSeconds: number | null, scopes: string[] = ['mail:read']): string {
     const label = name.trim();
     if (!label || label.length > 100) throw new Error('Token name must be 1–100 characters.');
     if (lifetimeSeconds !== null && (!Number.isSafeInteger(lifetimeSeconds) || lifetimeSeconds <= 0)) {
@@ -372,7 +372,7 @@ export class Store {
       const token = 'mcpim_' + randomToken(32);
       this.db.prepare(
         'INSERT INTO api_tokens (user_id, name, token_hash, scopes, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      ).run(userId, label, hashToken(token), 'mail:read', lifetimeSeconds === null ? null : now() + lifetimeSeconds, now());
+      ).run(userId, label, hashToken(token), normalized.join(' '), lifetimeSeconds === null ? null : now() + lifetimeSeconds, now());
       return token;
     });
   }
