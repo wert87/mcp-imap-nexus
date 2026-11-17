@@ -22,12 +22,12 @@ main { max-width:1120px; margin:0 auto; padding:1.5rem 1rem 4rem; }
 h1 { font-size:1.65rem; font-weight:750; letter-spacing:-.035em; margin-bottom:1rem; }
 h2 { font-size:1.15rem; font-weight:700; margin-bottom:1rem; }
 label { display:block; font-weight:600; margin:.85rem 0 .3rem; }
-input[type=text], input[type=password], input[type=number], input[type=email], select { display:block; width:100%; padding:.65rem .8rem; border:1px solid var(--bs-border-color); border-radius:.6rem; background:var(--bs-body-bg); color:var(--bs-body-color); }
+input[type=text], input[type=password], input[type=number], input[type=email], select { display:block; width:100%; min-height:44px; padding:.65rem .8rem; border:1px solid var(--bs-border-color); border-radius:.6rem; background:var(--bs-body-bg); color:var(--bs-body-color); }
 input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline:3px solid rgba(66,86,214,.45); outline-offset:2px; }
 .check { display:flex; gap:.75rem; align-items:flex-start; margin:.7rem 0; font-weight:400; }
 .check input { margin-top:.35rem; flex-shrink:0; }
-.grid { display:grid; grid-template-columns:minmax(0,1fr) 130px; gap:0 1rem; }
-button, .button { display:inline-block; border:1px solid var(--brand); background:var(--brand); color:#fff; padding:.6rem 1rem; border-radius:.6rem; text-decoration:none; font-weight:600; cursor:pointer; }
+.grid { display:grid; grid-template-columns:1fr; gap:0 1rem; }
+button, .button { display:inline-block; border:1px solid var(--brand); background:var(--brand); color:#fff; min-height:44px; padding:.6rem 1rem; border-radius:.6rem; text-decoration:none; font-weight:600; cursor:pointer; }
 button:hover, .button:hover { filter:brightness(.93); color:#fff; }
 button.secondary, .button.secondary { background:transparent; color:var(--bs-body-color); border-color:var(--bs-border-color); }
 button.danger { background:transparent; color:#c13e4d; border-color:#e3a3a9; }
@@ -42,18 +42,29 @@ td, th { padding:.85rem .55rem; border-bottom:1px solid var(--bs-border-color); 
 code { background:var(--bs-tertiary-bg); padding:.2rem .4rem; border-radius:.4rem; overflow-wrap:anywhere; }
 fieldset { border:1px solid var(--bs-border-color); border-radius:.8rem; padding:1rem; margin:1.25rem 0; min-width:0; }
 legend { float:none; width:auto; padding:0 .4rem; font-size:1rem; font-weight:700; }
-.app-nav { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1.5rem; }
+.app-nav { display:flex; gap:.5rem; overflow-x:auto; margin-bottom:1.5rem; }
 .app-nav a { padding:.5rem .85rem; border:1px solid var(--bs-border-color); border-radius:99px; color:var(--bs-body-color); text-decoration:none; font-size:.9rem; }
 .app-nav a:hover { background:var(--bs-tertiary-bg); }
-.stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+.stats { display:grid; grid-template-columns:1fr; gap:1rem; }
 .stat { background:var(--bs-tertiary-bg); border-radius:.8rem; padding:1.15rem; }
 .stat strong { display:block; font-size:1.65rem; line-height:1.3; }
 .section-head { display:flex; justify-content:space-between; gap:1rem; align-items:center; flex-wrap:wrap; }
 .status-pill { display:inline-block; border-radius:99px; background:rgba(25,135,84,.12); color:var(--bs-success-text-emphasis); padding:.25rem .65rem; font-size:.8rem; font-weight:700; }
 details > summary { cursor:pointer; font-weight:650; padding:.4rem 0; }
 details[open] > summary { margin-bottom:1rem; }
-.table-scroll { overflow-x:auto; }
-@media (max-width:650px) { .grid,.stats { grid-template-columns:1fr; } .card { padding:1rem; } .row-actions { white-space:normal; } main { padding:1rem .7rem 3rem; } .app-nav { flex-wrap:nowrap; overflow-x:auto; padding-bottom:.5rem; } .app-nav a { white-space:nowrap; } }
+.table-scroll { overflow:visible; }
+.mobile-records table,.mobile-records tbody,.mobile-records tr,.mobile-records td { display:block; width:100%; }
+.mobile-records thead { display:none; }
+.mobile-records tr { border:1px solid var(--bs-border-color); border-radius:.8rem; padding:.75rem; margin-bottom:.75rem; }
+.mobile-records td { border:0; padding:.35rem 0; overflow-wrap:anywhere; }
+.mobile-records td[data-label]::before { content:attr(data-label); display:block; font-size:.75rem; font-weight:700; color:var(--bs-secondary-color); }
+.mobile-records .row-actions { display:flex; flex-wrap:wrap; gap:.5rem; text-align:left; white-space:normal; border-top:1px solid var(--bs-border-color); padding-top:.65rem; }
+.mobile-records .row-actions button,.mobile-records .row-actions .button { min-height:44px; }
+header .container-fluid { display:flex; gap:.5rem; flex-wrap:wrap; }
+header .container-fluid > div { display:flex; flex-wrap:wrap; gap:.5rem; }
+@media (min-width:576px) { .grid { grid-template-columns:minmax(0,1fr) 130px; } .stats { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (min-width:768px) { .app-nav { flex-wrap:wrap; overflow:visible; } .mobile-records table { display:table; } .mobile-records tbody { display:table-row-group; } .mobile-records tr { display:table-row; border:0; padding:0; margin:0; } .mobile-records td { display:table-cell; width:auto; padding:.85rem .55rem; border-bottom:1px solid var(--bs-border-color); } .mobile-records thead { display:table-header-group; } .mobile-records td[data-label]::before { display:none; } .mobile-records .row-actions { display:table-cell; border-top:0; padding:.85rem .55rem; text-align:right; } }
+
 `;
 
 interface PageOptions {
@@ -220,39 +231,39 @@ export function accountPage(
   const csrf = esc(opts.csrf);
   const activeTokens = opts.apiTokens.filter(t => !t.revoked_at && (t.expires_at === null || t.expires_at > Date.now() / 1000)).length;
   const accounts = opts.accounts.length
-    ? `<table><tr><th>Name / permissions</th><th>Login</th><th></th></tr>${opts.accounts
+    ? `<table><thead><tr><th>Name / permissions</th><th>Login</th><th>Actions</th></tr></thead><tbody>${opts.accounts
         .map(
-          (a) => `<tr><td><strong>${esc(a.name)}</strong><br><span class="muted">${esc(ACCESS_LABELS[a.settings.access].title)}</span></td>
-<td>${esc(a.settings.imap.user)}<br><span class="muted">${esc(a.settings.imap.host)}${a.settings.smtp ? ' · SMTP ' + esc(a.settings.smtp.host) : ''}</span></td>
-<td class="row-actions">
+          (a) => `<tr><td data-label="Mailbox"><strong>${esc(a.name)}</strong><br><span class="muted">${esc(ACCESS_LABELS[a.settings.access].title)}</span></td>
+<td data-label="Login">${esc(a.settings.imap.user)}<br><span class="muted">${esc(a.settings.imap.host)}${a.settings.smtp ? ' · SMTP ' + esc(a.settings.smtp.host) : ''}</span></td>
+<td data-label="Actions" class="row-actions">
 <form method="post" action="/account/mail/${a.id}/test" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="secondary" type="submit">Test</button></form>
 <a class="button secondary" href="/account/mail/${a.id}">Edit</a>
 <form method="post" action="/account/mail/${a.id}/delete" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">Delete</button></form>
 </td></tr>`,
         )
-        .join('')}</table>`
+        .join('')}</tbody></table>`
     : '<p class="muted">No mail accounts yet.</p>';
 
   const grants = opts.grants.length
-    ? `<table><tr><th>Application</th><th>Permissions</th><th></th></tr>${opts.grants
+    ? `<table><thead><tr><th>Application</th><th>Permissions</th><th>Actions</th></tr></thead><tbody>${opts.grants
         .map(
-          (g) => `<tr><td>${esc(g.client_name || g.client_id)}<br><span class="muted">since ${esc(
+          (g) => `<tr><td data-label="Application">${esc(g.client_name || g.client_id)}<br><span class="muted">since ${esc(
             new Date(g.created_at * 1000).toISOString().slice(0, 10),
           )}${g.last_used_at ? ', last refresh ' + esc(new Date(g.last_used_at * 1000).toISOString().slice(0, 10)) : ''}</span></td>
-<td>${g.scopes.map((s) => `<code>${esc(s)}</code>`).join(' ')}</td>
-<td class="row-actions"><form method="post" action="/account/grants/${g.id}/revoke" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">Revoke</button></form></td></tr>`,
+<td data-label="Permissions">${g.scopes.map((s) => `<code>${esc(s)}</code>`).join(' ')}</td>
+<td data-label="Actions" class="row-actions"><form method="post" action="/account/grants/${g.id}/revoke" class="inline"><input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">Revoke</button></form></td></tr>`,
         )
-        .join('')}</table>`
+        .join('')}</tbody></table>`
     : '<p class="muted">No applications connected.</p>';
 
   const apiTokens = opts.apiTokens.length
-    ? `<table><tr><th>Name</th><th>Expires</th><th>Status</th><th></th></tr>${opts.apiTokens.map(t =>
-      `<tr><td><strong>${esc(t.name)}</strong><br><span class="muted">${esc(t.scopes)}</span></td>
-      <td>${t.expires_at === null ? 'Never' : esc(new Date(t.expires_at * 1000).toISOString().slice(0, 10))}</td>
-      <td>${t.revoked_at ? 'Revoked' : t.expires_at !== null && t.expires_at <= Date.now() / 1000 ? 'Expired' : 'Active'}</td>
+    ? `<table><thead><tr><th>Name</th><th>Expires</th><th>Status</th><th>Actions</th></tr></thead><tbody>${opts.apiTokens.map(t =>
+      `<tr><td data-label="Token"><strong>${esc(t.name)}</strong><br><span class="muted">${esc(t.scopes)}</span></td>
+      <td data-label="Expires">${t.expires_at === null ? 'Never' : esc(new Date(t.expires_at * 1000).toISOString().slice(0, 10))}</td>
+      <td data-label="Status">${t.revoked_at ? 'Revoked' : t.expires_at !== null && t.expires_at <= Date.now() / 1000 ? 'Expired' : 'Active'}</td>
       <td>${t.revoked_at ? '' : `<form method="post" action="/account/api-tokens/${t.id}/revoke">
       <input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">Revoke</button></form>`}</td></tr>`
-    ).join('')}</table>`
+    ).join('')}</tbody></table>`
     : '<p class="muted">No API tokens yet.</p>';
 
   return page(
@@ -267,11 +278,11 @@ export function accountPage(
 <p class="muted">Permissions work in two layers: each <strong>mail account</strong> has an upper limit (change it with
 <em>Edit</em>), and each <strong>connected application</strong> gets the permissions you tick when connecting it. An
 app can never do more than both allow. To change an app’s permissions, revoke it below and connect it again.</p></div>
-<div class="card" id="mailboxes"><div class="section-head"><h2>Mail accounts</h2><a class="button secondary" href="#add-mailbox">+ Add mailbox</a></div><div class="table-scroll">${accounts}</div></div>
+<div class="card" id="mailboxes"><div class="section-head"><h2>Mail accounts</h2><a class="button secondary" href="#add-mailbox">+ Add mailbox</a></div><div class="table-scroll mobile-records">${accounts}</div></div>
 <div class="card" id="add-mailbox"><details><summary>+ Configure a new mailbox</summary><p class="muted">First enter the IMAP settings. SMTP is optional and required only to send email.</p>${accountForm(opts.csrf)}</details></div>
 <div class="card" id="tokens"><h2>Personal API tokens</h2>
 <p class="muted">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes, selected permissions and mailbox access levels. The token value is displayed once after creation.</p>
-<div class="table-scroll">${apiTokens}</div>
+<div class="table-scroll mobile-records">${apiTokens}</div>
 <details><summary>+ Create personal API token</summary><form method="post" action="/account/api-tokens">
 <input type="hidden" name="csrf" value="${csrf}">
 <label>Token name</label><input type="text" name="name" maxlength="100" required placeholder="Grok Bot">
@@ -285,7 +296,7 @@ ${opts.availableTokenScopes.map(scope => `<label class="check"><input type="chec
 </fieldset>
 <p class="muted">Sending requires SMTP and organize-send or full mailbox access. Existing tokens keep their original permissions.</p>
 <div class="actions"><button type="submit">Create token</button></div></form></details></div>
-<div class="card" id="applications"><h2>Connected applications</h2><div class="table-scroll">${grants}</div></div>
+<div class="card" id="applications"><h2>Connected applications</h2><div class="table-scroll mobile-records">${grants}</div></div>
 <div class="card" id="security"><details><summary>Change account password</summary>
 <form method="post" action="/account/password"><input type="hidden" name="csrf" value="${csrf}">
 <label>Current password</label><input type="password" name="current" autocomplete="current-password" required>
