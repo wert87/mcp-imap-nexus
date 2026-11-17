@@ -150,7 +150,7 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
   router.use(express.urlencoded({ extended: false, limit: '100kb' }));
   router.use((_req, res, next) => {
     res.set({
-      'Content-Security-Policy': "default-src 'none'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+      'Content-Security-Policy': "default-src 'none'; style-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
