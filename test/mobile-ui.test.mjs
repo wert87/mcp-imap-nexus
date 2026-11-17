@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { STYLE, accountPage, loginPage } from '../dist/http/views.js';
+import { STYLE, accountPage, adminUserPage, loginPage } from '../dist/http/views.js';
 
 const bootstrapPath = fileURLToPath(new URL('../dist/http/assets/bootstrap.min.css', import.meta.url));
 
@@ -58,4 +58,18 @@ test('header and footer remain accessible on login and account pages', () => {
   assert.match(account, /href="#main-content"/);
   assert.match(STYLE, /\.site-header-inner\s*\{[^}]*flex-direction:column/);
   assert.match(STYLE, /@media\s*\(min-width:768px\)/);
+});
+
+test('admin user page exposes delegated MCP token management without switching sessions', () => {
+  const html = adminUserPage({
+    title: 'Edit user', csrf: 'csrf',
+    user: { id: 1, username: 'admin', role: 'ADMIN' },
+    managedTokens: [{ id: 42, name: 'Bot', scopes: 'mail:read', expires_at: null, revoked_at: null }],
+    availableTokenScopes: ['mail:read', 'mail:send'],
+  }, { id: 2, username: 'mail-user', role: 'USER', active: true });
+  assert.match(html, /id="managed-tokens"/);
+  assert.match(html, /action="\/admin\/users\/2\/api-tokens"/);
+  assert.match(html, /action="\/admin\/users\/2\/api-tokens\/42\/revoke"/);
+  assert.match(html, /name="csrf" value="csrf"/);
+  assert.match(html, /name="scope" value="mail:send"/);
 });
