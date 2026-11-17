@@ -334,6 +334,7 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
         csrf: csrfToken(req, res),
         accounts: store.listMailAccounts(user.id),
         grants: store.listGrants(user.id),
+        apiTokens: store.listApiTokens(user.id),
         mcpUrl,
         mode: config.mode,
         ...extra,
@@ -418,6 +419,42 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
       store.deleteGrant(user.id, Number(req.params.id));
       onUserChanged(user.id);
       res.redirect(303, `/account?notice=${encodeURIComponent('Access revoked.')}`);
+    }),
+  );
+
+  router.post(
+    '/account/api-tokens',
+    authed((req, res, user) => {
+      const name = str(req.body?.name);
+      const duration = str(req.body?.duration);
+      const durations: Record<string, number | null> = {
+        '30d': 30 * 86400,
+        '90d': 90 * 86400,
+        '365d': 365 * 86400,
+        never: null,
+      };
+      if (!Object.prototype.hasOwnProperty.call(durations, duration)) {
+        return showAccount(req, res, user, { error: 'Invalid token duration.' }, 400);
+      }
+      const token = store.createApiToken(user.id, name, durations[duration]);
+      // Never put the secret in a URL, cookie, or persistent database field.
+      render(res, messagePage({
+        title: 'API token created',
+        user,
+        csrf: csrfToken(req, res),
+        heading: 'Copy your new API token',
+        text: 'This token is shown only once. Keep it secret: ' + token,
+      }));
+    }),
+  );
+
+  router.post(
+    '/account/api-tokens/:id/revoke',
+    authed((req, res, user) => {
+      const id = Number(req.params.id);
+      if (!Number.isSafeInteger(id) || id < 1) return showAccount(req, res, user, { error: 'Invalid token ID.' }, 400);
+      store.revokeApiToken(user.id, id);
+      res.redirect(303, '/account?notice=API%20token%20revoked');
     }),
   );
 
