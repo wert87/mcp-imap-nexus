@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { STYLE, accountPage, adminUserPage, loginPage } from '../dist/http/views.js';
+import { accountPage, adminUserPage, loginPage } from '../dist/http/views.js';
 
 const bootstrapPath = fileURLToPath(new URL('../dist/http/assets/bootstrap.min.css', import.meta.url));
 
@@ -15,13 +15,12 @@ test('Bootstrap 5 is bundled locally, not loaded from CDN', () => {
   assert.match(login, /name="viewport" content="width=device-width, initial-scale=1"/);
 });
 
-test('mobile-first styles have base single-column layout and progressive breakpoints', () => {
-  assert.match(STYLE, /\.stats\s*\{[^}]*grid-template-columns:\s*1fr/);
-  assert.match(STYLE, /\.grid\s*\{[^}]*grid-template-columns:\s*1fr/);
-  assert.match(STYLE, /@media\s*\(min-width:576px\)/);
-  assert.match(STYLE, /@media\s*\(min-width:768px\)/);
-  assert.match(STYLE, /min-height:44px/);
-  assert.match(STYLE, /\.mobile-records thead\s*\{\s*display:none/);
+test('Bootstrap-only responsive layout without custom stylesheet', () => {
+  const html = loginPage({ title: 'Sign in', csrf: 'csrf', next: '/account', allowRegistration: false, host: 'localhost' });
+  assert.doesNotMatch(html, /\/static\/style\.css/);
+  assert.match(html, /flex-md-row/);
+  assert.match(html, /form-control/);
+  assert.match(html, /btn btn-primary/);
 });
 
 test('account dashboard renders mobile cards, accessible sections and existing form actions', () => {
@@ -34,7 +33,7 @@ test('account dashboard renders mobile cards, accessible sections and existing f
   for (const id of ['overview', 'mailboxes', 'tokens', 'applications', 'security']) {
     assert.match(html, new RegExp('id="' + id + '"'));
   }
-  assert.match(html, /class="table-scroll mobile-records"/);
+  assert.match(html, /class="table-responsive"/);
   assert.match(html, /action="\/account\/mail"/);
   assert.match(html, /action="\/account\/api-tokens"/);
   assert.match(html, /name="scope" value="mail:send"/);
@@ -43,8 +42,8 @@ test('account dashboard renders mobile cards, accessible sections and existing f
 
 test('header and footer remain accessible on login and account pages', () => {
   const login = loginPage({ title: 'Sign in', csrf: 'csrf', next: '/account', allowRegistration: false, host: 'localhost' });
-  assert.match(login, /<header class="site-header">/);
-  assert.match(login, /<footer class="site-footer">/);
+  assert.match(login, /<header class="border-bottom bg-body">/);
+  assert.match(login, /<footer class="border-top bg-body-tertiary mt-auto">/);
   assert.match(login, /id="main-content"/);
   assert.match(login, /href="\/login">Sign in/);
   const account = accountPage({
@@ -56,8 +55,7 @@ test('header and footer remain accessible on login and account pages', () => {
   assert.match(account, /action="\/logout"/);
   assert.match(account, /name="csrf" value="csrf"/);
   assert.match(account, /href="#main-content"/);
-  assert.match(STYLE, /\.site-header-inner\s*\{[^}]*flex-direction:column/);
-  assert.match(STYLE, /@media\s*\(min-width:768px\)/);
+  assert.match(login, /flex-column flex-md-row/);
 });
 
 test('admin user page exposes delegated MCP token management without switching sessions', () => {
