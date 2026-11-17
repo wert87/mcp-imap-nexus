@@ -253,7 +253,7 @@ app can never do more than both allow. To change an app’s permissions, revoke 
 <div class="card"><h2>Mail accounts</h2>${accounts}</div>
 <div class="card"><h2>Add mail account</h2>${accountForm(opts.csrf)}</div>
 <div class="card"><h2>Personal API tokens</h2>
-<p class="muted">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes and mail:read permission. The full secret is shown once.</p>
+<p class="muted">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes and mail:read permission. The token value is displayed once after creation.</p>
 ${apiTokens}
 <form method="post" action="/account/api-tokens">
 <input type="hidden" name="csrf" value="${csrf}">
