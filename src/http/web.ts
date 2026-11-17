@@ -17,7 +17,6 @@ import {
   loginPage,
   messagePage,
   registerPage,
-  STYLE,
 } from './views.js';
 
 interface WebOptions {
@@ -215,10 +214,6 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
 
   router.get('/static/bootstrap.min.css', (_req, res) => {
     res.set('Cache-Control', 'public, max-age=86400').type('css').send(readFileSync(new URL('./assets/bootstrap.min.css', import.meta.url), 'utf8'));
-  });
-
-  router.get('/static/style.css', (_req, res) => {
-    res.set('Cache-Control', 'public, max-age=3600').type('css').send(STYLE);
   });
 
   router.get('/', (_req, res) => res.redirect(302, '/account'));
