@@ -5,7 +5,7 @@ import nodemailer from 'nodemailer';
 import { ACCESS_LEVELS, type AccessLevel } from '../config.js';
 import type { HttpConfig } from './config.js';
 import { randomToken, safeEqual } from './crypto.js';
-import { grantableScopes, normalizeScopes } from './oauth.js';
+import { grantableScopes, normalizeScopes, SCOPES } from './oauth.js';
 import type { MailAccountSettings, Store, User, UserRole } from './store.js';
 import {
   accountPage,
@@ -414,6 +414,7 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
         apiTokens: store.listApiTokens(user.id),
         mcpUrl,
         mode: config.mode,
+        availableTokenScopes: grantableScopes(config),
         ...extra,
       }),
       status,
@@ -513,7 +514,21 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
       if (!Object.prototype.hasOwnProperty.call(durations, duration)) {
         return showAccount(req, res, user, { error: 'Invalid token duration.' }, 400);
       }
-      const token = store.createApiToken(user.id, name, durations[duration]);
+      const requested = list(req.body?.scope);
+      const available = grantableScopes(config);
+      if (!requested.length || requested.some((scope) => !available.includes(scope))) {
+        return showAccount(req, res, user, { error: 'Invalid or unavailable token permissions.' }, 400);
+      }
+      const scopes = normalizeScopes([SCOPES.read, ...requested]);
+      if (scopes.some((scope) => !available.includes(scope))) {
+        return showAccount(req, res, user, { error: 'Token permissions exceed server limits.' }, 400);
+      }
+      let token: string;
+      try {
+        token = store.createApiToken(user.id, name, durations[duration], scopes);
+      } catch (err) {
+        return showAccount(req, res, user, { error: (err as Error).message }, 400);
+      }
       // Never put the secret in a URL, cookie, or persistent database field.
       render(res, messagePage({
         title: 'API token created',
