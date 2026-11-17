@@ -322,7 +322,7 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
         heading: 'User not found', text: 'This user is unavailable.',
       }), 404);
     }
-    return render(res, adminUserPage({ title: 'Edit user', user, csrf: csrfToken(req, res) }, target));
+    return render(res, adminUserPage({ title: 'Edit user', user, csrf: csrfToken(req, res), managedTokens: store.listApiTokens(target.id), availableTokenScopes: grantableScopes(config) }, target));
   }));
 
   router.post('/admin/users/:id', admin(async (req, res, user) => {
@@ -352,6 +352,40 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
         throw new Error('Unknown user action.');
     }
     res.redirect(303, '/admin/users');
+  }));
+
+  // Delegated token administration is explicit and does not alter the admin's login session.
+  // Every operation resolves its target from the URL and rechecks ADMIN authorization + CSRF.
+  router.post('/admin/users/:id/api-tokens', admin((req, res, actor) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid user ID.');
+    const target = store.getUser(id);
+    if (!target || !target.active) throw new Error('Target user is unavailable or inactive.');
+    const durations: Record<string, number | null> = {
+      '30d': 30 * 86400, '90d': 90 * 86400, '365d': 365 * 86400, never: null,
+    };
+    const duration = str(req.body?.duration);
+    if (!Object.prototype.hasOwnProperty.call(durations, duration)) throw new Error('Invalid token duration.');
+    const available = grantableScopes(config);
+    const requested = list(req.body?.scope);
+    if (!requested.length || requested.some(scope => !available.includes(scope))) throw new Error('Invalid token permissions.');
+    const scopes = normalizeScopes([SCOPES.read, ...requested]);
+    if (scopes.some(scope => !available.includes(scope))) throw new Error('Token permissions exceed server limits.');
+    const token = store.createApiToken(target.id, str(req.body?.name), durations[duration], scopes);
+    render(res, messagePage({
+      title: 'User API token created', user: actor, csrf: csrfToken(req, res),
+      heading: `MCP token created for ${target.username}`,
+      text: 'Copy this token now. It is shown only once and belongs to the selected user: ' + token,
+    }));
+  }));
+
+  router.post('/admin/users/:id/api-tokens/:tokenId/revoke', admin((req, res) => {
+    const id = Number(req.params.id);
+    const tokenId = Number(req.params.tokenId);
+    if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(tokenId) || tokenId < 1) throw new Error('Invalid identifier.');
+    if (!store.getUser(id)) throw new Error('Target user not found.');
+    store.revokeApiToken(id, tokenId);
+    res.redirect(303, `/admin/users/${id}#managed-tokens`);
   }));
 
   // ---- OAuth consent --------------------------------------------------------------------------
