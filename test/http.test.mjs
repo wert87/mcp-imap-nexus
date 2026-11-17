@@ -150,6 +150,7 @@ describe('http server', () => {
 
   before(async () => {
     execFileSync(process.execPath, [serverPath, 'user', 'add', 'alice'], { env, input: `${PASSWORD}\n`, stdio: 'pipe' });
+    execFileSync(process.execPath, [serverPath, 'user', 'add', 'admin'], { env, input: `${PASSWORD}\n`, stdio: 'pipe' });
     proc = spawn(process.execPath, [serverPath, 'serve', '--read-write'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
     let log = '';
     proc.stderr.on('data', (d) => (log += d));
@@ -164,6 +165,51 @@ describe('http server', () => {
     throw new Error(`server did not start: ${log}`);
   });
   after(() => proc?.kill());
+
+  test('administrator can manage users through the web UI', async () => {
+    const signIn = async (browser, username, password) => {
+      await browser.request('/login');
+      return browser.request('/login', { method: 'POST', form: { csrf: browser.csrf(), username, password } });
+    };
+    const admin = new Browser();
+    const regular = new Browser();
+    assert.equal((await admin.request('/admin/users')).status, 303);
+    assert.equal((await signIn(regular, 'alice', PASSWORD)).status, 303);
+    assert.equal((await regular.request('/admin/users')).status, 403);
+    assert.equal((await signIn(admin, 'admin', PASSWORD)).status, 303);
+    assert.equal((await admin.request('/admin/users/new')).status, 200);
+
+    const form = { username: 'managed-user', role: 'USER', password: PASSWORD, password2: PASSWORD };
+    const post = (path, fields) => admin.request(path, {
+      method: 'POST', form: { csrf: admin.csrf(), ...fields },
+    });
+    assert.equal((await admin.request('/admin/users/new', { method: 'POST', form })).status, 403);
+    assert.equal((await regular.request('/admin/users/new', {
+      method: 'POST', form: { csrf: regular.csrf(), ...form },
+    })).status, 403);
+    assert.equal((await post('/admin/users/new', form)).status, 303);
+
+    const list = await (await admin.request('/admin/users')).text();
+    const path = list.match(/managed-user<\/td><td>USER<\/td>\s*<td>Active<\/td><td><a href="([^"]+)"/)?.[1];
+    assert.ok(path);
+    assert.equal((await admin.request(path)).status, 200);
+    assert.equal((await post(path, { action: 'edit', username: 'renamed-user', role: 'USER' })).status, 303);
+    const managed = new Browser();
+    assert.equal((await signIn(managed, 'renamed-user', PASSWORD)).status, 303);
+    assert.equal((await post(path, { action: 'deactivate' })).status, 303);
+    assert.equal((await managed.request('/account')).status, 303);
+    assert.equal((await signIn(managed, 'renamed-user', PASSWORD)).status, 401);
+    assert.equal((await post(path, { action: 'activate' })).status, 303);
+
+    const password = 'replacement password';
+    assert.equal((await post(path, { action: 'reset', password, password2: password })).status, 303);
+    assert.equal((await signIn(managed, 'renamed-user', password)).status, 303);
+    assert.equal((await post(path, { action: 'delete' })).status, 400);
+    assert.equal((await post(path, { action: 'delete', confirm: '1' })).status, 303);
+    assert.equal((await admin.request(path)).status, 404);
+    assert.equal((await managed.request('/account')).status, 303);
+  });
+
 
   test('rejects unauthenticated MCP requests with resource metadata hint', async () => {
     const res = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });

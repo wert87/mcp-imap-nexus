@@ -5,9 +5,15 @@ import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/share
 import { type AccessLevel, type AccountConfig, accessLevelOf, type ImapSettings, type SmtpSettings } from '../config.js';
 import { hashPassword, hashToken, randomToken, SecretBox, verifyPassword } from './crypto.js';
 
+export type UserRole = 'ADMIN' | 'USER';
+
+const USER_FIELDS = 'id, username, created_at, role, active';
+
 export interface User {
   id: number;
   username: string;
+  role: UserRole;
+  active: 0 | 1;
   created_at: number;
 }
 
@@ -131,7 +137,17 @@ export class Store {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-    this.db.exec(SCHEMA);
+    this.tx(() => {
+      this.db.exec(SCHEMA);
+      if (!this.db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'role')) {
+        this.db.exec(`
+          ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'USER' CHECK (role IN ('ADMIN', 'USER'));
+          ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1));
+          ALTER TABLE users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1));
+          UPDATE users SET role = 'ADMIN' WHERE username COLLATE BINARY = 'admin';
+        `);
+      }
+    });
     if (secretKey) this.box = new SecretBox(secretKey);
   }
 
@@ -165,59 +181,131 @@ export class Store {
 
   // ---- users -------------------------------------------------------------------------------
 
-  async createUser(username: string, password: string): Promise<User> {
-    const name = username.trim();
+  private username(value: string): string {
+    const name = value.trim();
     if (!/^[A-Za-z0-9._@+-]{2,100}$/.test(name)) {
       throw new Error('Username must be 2-100 characters: letters, digits and . _ @ + -');
     }
+    return name;
+  }
+
+  private async passwordHash(password: string): Promise<string> {
     if (password.length < MIN_PASSWORD_LENGTH) {
       throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
     }
-    if (this.findUser(name)) throw new Error(`User "${name}" already exists.`);
-    const hash = await hashPassword(password);
-    const result = this.db
-      .prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)')
-      .run(name, hash, now());
-    return this.getUser(Number(result.lastInsertRowid))!;
+    return hashPassword(password);
+  }
+
+  private requireAdmin(actorId: number): void {
+    if (this.getUser(actorId)?.role !== 'ADMIN') throw new Error('Administrator access required.');
+  }
+
+  async createUser(username: string, password: string, role: UserRole = 'USER', actorId?: number): Promise<User> {
+    const name = this.username(username);
+    const hash = await this.passwordHash(password);
+    return this.tx(() => {
+      if (actorId !== undefined) this.requireAdmin(actorId);
+      if (this.findUser(name)) throw new Error(`User "${name}" already exists.`);
+      const result = this.db
+        .prepare('INSERT INTO users (username, password_hash, created_at, role) VALUES (?, ?, ?, ?)')
+        .run(name, hash, now(), role);
+      return this.getUser(Number(result.lastInsertRowid))!;
+    });
   }
 
   findUser(username: string): User | undefined {
-    return this.db.prepare('SELECT id, username, created_at FROM users WHERE username = ?').get(username.trim()) as
-      | User
-      | undefined;
+    return this.db.prepare(`SELECT ${USER_FIELDS} FROM users WHERE username = ? AND deleted = 0`)
+      .get(username.trim()) as User | undefined;
   }
 
   getUser(id: number): User | undefined {
-    return this.db.prepare('SELECT id, username, created_at FROM users WHERE id = ?').get(id) as User | undefined;
+    return this.db.prepare(`SELECT ${USER_FIELDS} FROM users WHERE id = ? AND active = 1`)
+      .get(id) as User | undefined;
   }
 
   listUsers(): User[] {
-    return this.db.prepare('SELECT id, username, created_at FROM users ORDER BY username').all() as unknown as User[];
+    return this.db.prepare(`SELECT ${USER_FIELDS} FROM users WHERE deleted = 0 ORDER BY username`)
+      .all() as unknown as User[];
   }
 
   countUsers(): number {
-    return Number((this.db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row).n);
+    return Number((this.db.prepare('SELECT COUNT(*) AS n FROM users WHERE deleted = 0').get() as Row).n);
   }
 
   async authenticate(username: string, password: string): Promise<User | undefined> {
-    const row = this.db.prepare('SELECT id, password_hash FROM users WHERE username = ?').get(username.trim()) as
-      | { id: number; password_hash: string }
-      | undefined;
-    // Verify against a dummy hash for unknown users to keep the timing similar.
+    const sql = 'SELECT id, password_hash FROM users WHERE username = ? AND active = 1';
+    const name = username.trim();
+    const row = this.db.prepare(sql).get(name) as { id: number; password_hash: string } | undefined;
     const ok = await verifyPassword(password, row?.password_hash ?? DUMMY_HASH);
-    return row && ok ? this.getUser(row.id) : undefined;
+    const current = this.db.prepare(sql).get(name);
+    return row && ok && current?.id === row.id && current.password_hash === row.password_hash
+      ? this.getUser(row.id)
+      : undefined;
   }
 
-  async setPassword(userId: number, password: string): Promise<void> {
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+  async setPassword(userId: number, password: string, actorId?: number): Promise<void> {
+    const hash = await this.passwordHash(password);
+    this.tx(() => {
+      if (actorId !== undefined) this.requireAdmin(actorId);
+      const result = this.db.prepare('UPDATE users SET password_hash = ? WHERE id = ? AND deleted = 0').run(hash, userId);
+      if (!result.changes) throw new Error('User not found.');
+      if (actorId !== undefined) this.revokeUserAccess(userId);
+    });
+  }
+
+  private requireManagedUser(id: number): User {
+    const user = this.db.prepare(`SELECT ${USER_FIELDS} FROM users WHERE id = ? AND deleted = 0`)
+      .get(id) as User | undefined;
+    if (!user) throw new Error('User not found.');
+    return user;
+  }
+
+  private protectLastAdmin(user: User): void {
+    if (user.active && user.role === 'ADMIN' && !this.db
+      .prepare("SELECT 1 FROM users WHERE role = 'ADMIN' AND active = 1 AND id != ?").get(user.id)) {
+      throw new Error('At least one active administrator is required.');
     }
-    const hash = await hashPassword(password);
-    this.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, userId);
   }
 
-  deleteUser(userId: number): void {
-    this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+  private revokeUserAccess(userId: number): void {
+    this.deleteSessionsOfUser(userId);
+    this.db.prepare('DELETE FROM auth_codes WHERE json_extract(data, \'$.userId\') = ?').run(userId);
+    this.db.prepare('DELETE FROM grants WHERE user_id = ?').run(userId);
+    this.db.prepare('UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now(), userId);
+  }
+
+  updateUser(actorId: number, id: number, username: string, role: UserRole): void {
+    const name = this.username(username);
+    this.tx(() => {
+      this.requireAdmin(actorId);
+      const user = this.requireManagedUser(id);
+      if (role !== 'ADMIN') this.protectLastAdmin(user);
+      const existing = this.findUser(name);
+      if (existing && existing.id !== id) throw new Error(`User "${name}" already exists.`);
+      this.db.prepare('UPDATE users SET username = ?, role = ? WHERE id = ?').run(name, role, id);
+    });
+  }
+
+  setUserActive(actorId: number, id: number, active: boolean): void {
+    this.tx(() => {
+      this.requireAdmin(actorId);
+      const user = this.requireManagedUser(id);
+      if (!active) this.protectLastAdmin(user);
+      this.db.prepare('UPDATE users SET active = ? WHERE id = ?').run(Number(active), id);
+      if (!active) this.revokeUserAccess(id);
+    });
+  }
+
+  deleteUser(id: number, actorId?: number): void {
+    this.tx(() => {
+      if (actorId !== undefined) this.requireAdmin(actorId);
+      this.protectLastAdmin(this.requireManagedUser(id));
+      this.revokeUserAccess(id);
+      // Retain the owner ID used by the mailbox foreign keys and credential encryption.
+      this.db.prepare(`
+        UPDATE users SET username = ?, role = 'USER', active = 0, deleted = 1, password_hash = '' WHERE id = ?
+      `).run(`#deleted-${id}`, id);
+    });
   }
 
   // ---- mail accounts -----------------------------------------------------------------------
@@ -279,12 +367,14 @@ export class Store {
     if (lifetimeSeconds !== null && (!Number.isSafeInteger(lifetimeSeconds) || lifetimeSeconds <= 0)) {
       throw new Error('Invalid token lifetime.');
     }
-    if (!this.getUser(userId)) throw new Error('User not found.');
-    const token = 'mcpim_' + randomToken(32);
-    this.db.prepare(
-      'INSERT INTO api_tokens (user_id, name, token_hash, scopes, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(userId, label, hashToken(token), 'mail:read', lifetimeSeconds === null ? null : now() + lifetimeSeconds, now());
-    return token;
+    return this.tx(() => {
+      if (!this.getUser(userId)) throw new Error('User not found.');
+      const token = 'mcpim_' + randomToken(32);
+      this.db.prepare(
+        'INSERT INTO api_tokens (user_id, name, token_hash, scopes, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(userId, label, hashToken(token), 'mail:read', lifetimeSeconds === null ? null : now() + lifetimeSeconds, now());
+      return token;
+    });
   }
 
   listApiTokens(userId: number): Array<{ id: number; name: string; scopes: string; created_at: number; expires_at: number | null; last_used_at: number | null; revoked_at: number | null }> {
@@ -345,11 +435,14 @@ export class Store {
   }
 
   createAuthCode(code: AuthCode, ttl = 300): string {
-    const value = randomToken(32);
-    this.db
-      .prepare('INSERT INTO auth_codes (code_hash, data, expires_at) VALUES (?, ?, ?)')
-      .run(hashToken(value), JSON.stringify(code), now() + ttl);
-    return value;
+    return this.tx(() => {
+      if (!this.getUser(code.userId)) throw new Error('User is unavailable.');
+      const value = randomToken(32);
+      this.db
+        .prepare('INSERT INTO auth_codes (code_hash, data, expires_at) VALUES (?, ?, ?)')
+        .run(hashToken(value), JSON.stringify(code), now() + ttl);
+      return value;
+    });
   }
 
   getAuthCode(code: string): AuthCode | undefined {
@@ -371,10 +464,13 @@ export class Store {
   // ---- grants & tokens ---------------------------------------------------------------------
 
   createGrant(userId: number, clientId: string, scopes: string[], resource: string): number {
-    const result = this.db
-      .prepare('INSERT INTO grants (user_id, client_id, scopes, resource, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(userId, clientId, scopes.join(' '), resource, now());
-    return Number(result.lastInsertRowid);
+    return this.tx(() => {
+      if (!this.getUser(userId)) throw new Error('User is unavailable.');
+      const result = this.db
+        .prepare('INSERT INTO grants (user_id, client_id, scopes, resource, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(userId, clientId, scopes.join(' '), resource, now());
+      return Number(result.lastInsertRowid);
+    });
   }
 
   private grantFromRow(row: Row): Grant {
@@ -407,7 +503,7 @@ export class Store {
          WHERE t.token_hash = ? AND t.kind = ? AND t.expires_at >= ?`,
       )
       .get(hashToken(token), kind, now()) as Row | undefined;
-    if (!row) return undefined;
+    if (!row || !this.getUser(Number(row.user_id))) return undefined;
     return { grant: this.grantFromRow(row), expiresAt: Number(row.token_expires_at) };
   }
 
@@ -454,11 +550,14 @@ export class Store {
   // ---- web sessions ------------------------------------------------------------------------
 
   createSession(userId: number, ttl = 7 * 24 * 3600): string {
-    const id = randomToken(32);
-    this.db
-      .prepare('INSERT INTO web_sessions (id_hash, user_id, expires_at) VALUES (?, ?, ?)')
-      .run(hashToken(id), userId, now() + ttl);
-    return id;
+    return this.tx(() => {
+      if (!this.getUser(userId)) throw new Error('User is unavailable.');
+      const id = randomToken(32);
+      this.db
+        .prepare('INSERT INTO web_sessions (id_hash, user_id, expires_at) VALUES (?, ?, ?)')
+        .run(hashToken(id), userId, now() + ttl);
+      return id;
+    });
   }
 
   sessionUser(id: string): User | undefined {

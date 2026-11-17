@@ -6,9 +6,11 @@ import { ACCESS_LEVELS, type AccessLevel } from '../config.js';
 import type { HttpConfig } from './config.js';
 import { randomToken, safeEqual } from './crypto.js';
 import { grantableScopes, normalizeScopes } from './oauth.js';
-import type { MailAccountSettings, Store, User } from './store.js';
+import type { MailAccountSettings, Store, User, UserRole } from './store.js';
 import {
   accountPage,
+  adminUsersPage,
+  adminUserPage,
   consentPage,
   editAccountPage,
   loginPage,
@@ -271,6 +273,81 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
       render(res, registerPage({ title: 'Create account', csrf: csrfToken(req, res), next, username, error: (err as Error).message, ...signInContext(next) }), 400);
     }
   });
+
+  const admin = (fn: (req: Request, res: Response, user: User) => unknown) =>
+    authed((req, res, user) => {
+      if (user.role !== 'ADMIN') {
+        return render(res, messagePage({
+          title: 'Access denied', user, csrf: csrfToken(req, res),
+          heading: 'Access denied', text: 'Administrator access required.',
+        }), 403);
+      }
+      return fn(req, res, user);
+    });
+
+  const userRole = (value: unknown): UserRole => {
+    if (value !== 'ADMIN' && value !== 'USER') throw new Error('Select a valid role.');
+    return value;
+  };
+
+  const newPassword = (req: Request): string => {
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password !== req.body?.password2) throw new Error('Passwords do not match.');
+    return password;
+  };
+
+  router.get('/admin/users', admin((req, res, user) => {
+    render(res, adminUsersPage({ title: 'Manage users', user, csrf: csrfToken(req, res) }, store.listUsers()));
+  }));
+
+  router.get('/admin/users/new', admin((req, res, user) => {
+    render(res, adminUserPage({ title: 'Create user', user, csrf: csrfToken(req, res) }));
+  }));
+
+  router.post('/admin/users/new', admin(async (req, res, user) => {
+    await store.createUser(str(req.body?.username), newPassword(req), userRole(req.body?.role), user.id);
+    res.redirect(303, '/admin/users');
+  }));
+
+  router.get('/admin/users/:id', admin((req, res, user) => {
+    const target = store.listUsers().find(candidate => candidate.id === Number(req.params.id));
+    if (!target) {
+      return render(res, messagePage({
+        title: 'User not found', user, csrf: csrfToken(req, res),
+        heading: 'User not found', text: 'This user is unavailable.',
+      }), 404);
+    }
+    return render(res, adminUserPage({ title: 'Edit user', user, csrf: csrfToken(req, res) }, target));
+  }));
+
+  router.post('/admin/users/:id', admin(async (req, res, user) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid user ID.');
+    switch (req.body?.action) {
+      case 'edit':
+        store.updateUser(user.id, id, str(req.body?.username), userRole(req.body?.role));
+        break;
+      case 'reset':
+        await store.setPassword(id, newPassword(req), user.id);
+        onUserChanged(id);
+        break;
+      case 'activate':
+        store.setUserActive(user.id, id, true);
+        break;
+      case 'deactivate':
+        store.setUserActive(user.id, id, false);
+        onUserChanged(id);
+        break;
+      case 'delete':
+        if (req.body?.confirm !== '1') throw new Error('Confirm user deletion.');
+        store.deleteUser(id, user.id);
+        onUserChanged(id);
+        break;
+      default:
+        throw new Error('Unknown user action.');
+    }
+    res.redirect(303, '/admin/users');
+  }));
 
   // ---- OAuth consent --------------------------------------------------------------------------
 

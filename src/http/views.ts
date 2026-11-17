@@ -53,7 +53,7 @@ interface PageOptions {
 
 export function page(opts: PageOptions, body: string): string {
   const nav = opts.user
-    ? `<div><span class="muted">${esc(opts.user.username)}</span>
+    ? `<div>${opts.user.role === 'ADMIN' ? '<a href="/admin/users">Manage users</a> · ' : ''}<span class="muted">${esc(opts.user.username)}</span>
        <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="${esc(opts.csrf)}">
        <button class="secondary" type="submit">Log out</button></form></div>`
     : '';
@@ -277,4 +277,58 @@ export function editAccountPage(opts: PageOptions & { account: MailAccount }): s
 
 export function messagePage(opts: PageOptions & { heading: string; text: string }): string {
   return page(opts, `<div class="card narrow"><h1>${esc(opts.heading)}</h1><p>${esc(opts.text)}</p></div>`);
+}
+
+export function adminUsersPage(opts: PageOptions, users: User[]): string {
+  const rows = users.map(user => `<tr><td>${esc(user.username)}</td><td>${esc(user.role)}</td>
+    <td>${user.active ? 'Active' : 'Inactive'}</td><td><a href="/admin/users/${user.id}">Manage</a></td></tr>`);
+  return page(opts, `<section class="card">
+    <h1>Manage users</h1>
+    <table><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>${rows.join('')}</tbody></table>
+    <div class="actions"><a class="button" href="/admin/users/new">Create user</a></div>
+  </section>`);
+}
+
+export function adminUserPage(opts: PageOptions, target?: User): string {
+  const action = target ? `/admin/users/${target.id}` : '/admin/users/new';
+  const csrf = `<input type="hidden" name="csrf" value="${esc(opts.csrf)}">`;
+  const password = `<label>New password <input name="password" type="password" autocomplete="new-password" required></label>
+    <label>Confirm password <input name="password2" type="password" autocomplete="new-password" required></label>`;
+
+  return page(opts, `<p><a href="/admin/users">Back to users</a></p>
+    <section class="card">
+      <h1>${esc(opts.title)}</h1>
+      <form method="post" action="${action}">${csrf}
+        <label>Username <input name="username" type="text" value="${esc(target?.username)}" maxlength="100" required></label>
+        <label>Role <select name="role">
+          <option value="USER">User</option>
+          <option value="ADMIN"${target?.role === 'ADMIN' ? ' selected' : ''}>Administrator</option>
+        </select></label>
+        ${target ? '' : password}
+        <div class="actions"><button name="action" value="edit">${target ? 'Save changes' : 'Create user'}</button></div>
+      </form>
+    </section>
+    ${target ? `<section class="card">
+      <h2>Reset password</h2>
+      <p>Resetting the password revokes existing sessions, OAuth authorizations and API tokens.</p>
+      <form method="post" action="${action}">${csrf}${password}
+        <div class="actions"><button name="action" value="reset">Reset password</button></div>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Account access</h2>
+      <p>Status: ${target.active ? 'Active' : 'Inactive'}</p>
+      <form method="post" action="${action}">${csrf}
+        <button class="secondary" name="action" value="${target.active ? 'deactivate' : 'activate'}">${target.active ? 'Deactivate' : 'Activate'}</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Delete user</h2>
+      <p>Delete sign-in access and retain the stored mailboxes and their credentials.</p>
+      <form method="post" action="${action}">${csrf}
+        <label class="check"><input type="checkbox" name="confirm" value="1" required> Confirm deletion of ${esc(target.username)}</label>
+        <button class="danger" name="action" value="delete">Delete user</button>
+      </form>
+    </section>` : ''}`);
 }

@@ -52,7 +52,7 @@ export async function userCommand(args: string[], env: NodeJS.ProcessEnv = proce
     switch (action) {
       case 'add': {
         if (!username) throw new ConfigError('Usage: mcp-imap user add <username>');
-        const user = await store.createUser(username, await newPassword());
+        const user = await store.createUser(username, await newPassword(), username.trim() === 'admin' ? 'ADMIN' : 'USER');
         process.stderr.write(`User "${user.username}" created.\n`);
         break;
       }
@@ -68,7 +68,7 @@ export async function userCommand(args: string[], env: NodeJS.ProcessEnv = proce
         const user = username ? store.findUser(username) : undefined;
         if (!user) throw new ConfigError(`User "${username ?? ''}" not found.`);
         store.deleteUser(user.id);
-        process.stderr.write(`User "${user.username}" and all stored data deleted.\n`);
+        process.stderr.write(`User "${user.username}" deleted. Stored mailboxes and credentials were retained.\n`);
         break;
       }
       case 'list':
