@@ -172,6 +172,17 @@ export class ImapOAuthProvider implements OAuthServerProvider {
   }
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
+    const apiToken = this.store.findApiToken(token);
+    if (apiToken) {
+      return {
+        token,
+        clientId: 'personal-api-token',
+        scopes: apiToken.scopes,
+        expiresAt: apiToken.expiresAt,
+        resource: new URL(this.resourceUrl),
+        extra: { userId: apiToken.userId, apiTokenId: apiToken.id },
+      };
+    }
     const record = this.store.findToken(token, 'access');
     if (!record) throw new InvalidTokenError('Invalid or expired access token');
     return {
