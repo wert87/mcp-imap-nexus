@@ -202,7 +202,7 @@ ${accessFieldset(s?.access ?? 'organize')}
 }
 
 export function accountPage(
-  opts: PageOptions & { accounts: MailAccount[]; grants: (Grant & { client_name?: string })[]; apiTokens: Array<{ id: number; name: string; scopes: string; created_at: number; expires_at: number | null; last_used_at: number | null; revoked_at: number | null }>; mcpUrl: string; mode: string },
+  opts: PageOptions & { accounts: MailAccount[]; grants: (Grant & { client_name?: string })[]; apiTokens: Array<{ id: number; name: string; scopes: string; created_at: number; expires_at: number | null; last_used_at: number | null; revoked_at: number | null }>; mcpUrl: string; mode: string; availableTokenScopes: string[] },
 ): string {
   const csrf = esc(opts.csrf);
   const accounts = opts.accounts.length
@@ -233,7 +233,7 @@ export function accountPage(
 
   const apiTokens = opts.apiTokens.length
     ? `<table><tr><th>Name</th><th>Expires</th><th>Status</th><th></th></tr>${opts.apiTokens.map(t =>
-      `<tr><td><strong>${esc(t.name)}</strong><br><span class="muted">mail:read</span></td>
+      `<tr><td><strong>${esc(t.name)}</strong><br><span class="muted">${esc(t.scopes)}</span></td>
       <td>${t.expires_at === null ? 'Never' : esc(new Date(t.expires_at * 1000).toISOString().slice(0, 10))}</td>
       <td>${t.revoked_at ? 'Revoked' : t.expires_at !== null && t.expires_at <= Date.now() / 1000 ? 'Expired' : 'Active'}</td>
       <td>${t.revoked_at ? '' : `<form method="post" action="/account/api-tokens/${t.id}/revoke">
@@ -253,7 +253,7 @@ app can never do more than both allow. To change an app’s permissions, revoke 
 <div class="card"><h2>Mail accounts</h2>${accounts}</div>
 <div class="card"><h2>Add mail account</h2>${accountForm(opts.csrf)}</div>
 <div class="card"><h2>Personal API tokens</h2>
-<p class="muted">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes and mail:read permission. The token value is displayed once after creation.</p>
+<p class="muted">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes, selected permissions and mailbox access levels. The token value is displayed once after creation.</p>
 ${apiTokens}
 <form method="post" action="/account/api-tokens">
 <input type="hidden" name="csrf" value="${csrf}">
@@ -261,7 +261,13 @@ ${apiTokens}
 <label>Expiration</label><select name="duration" required>
 <option value="30d">30 days</option><option value="90d">90 days</option>
 <option value="365d" selected>1 year</option><option value="never">Never (use with care)</option>
-</select><div class="actions"><button type="submit">Create token</button></div></form></div>
+</select>
+<fieldset><legend>Token permissions</legend>
+${opts.availableTokenScopes.map(scope => `<label class="check"><input type="checkbox" name="scope" value="${esc(scope)}"${scope === SCOPES.read ? ' checked disabled' : ''}><span><strong>${esc(SCOPE_DESCRIPTIONS[scope] ?? scope)}</strong><br><span class="muted">${esc(scope)}</span></span></label>`).join('')}
+<input type="hidden" name="scope" value="mail:read">
+</fieldset>
+<p class="muted">Sending requires SMTP and organize-send or full mailbox access. Existing tokens keep their original permissions.</p>
+<div class="actions"><button type="submit">Create token</button></div></form></div>
 <div class="card"><h2>Connected applications</h2>${grants}</div>
 <div class="card"><h2>Change password</h2>
 <form method="post" action="/account/password"><input type="hidden" name="csrf" value="${csrf}">
