@@ -27,3 +27,17 @@ test('personal API tokens are user-scoped, hashed, expiring and revocable', asyn
     store.close();
   }
 });
+
+test('personal API tokens support sending scopes without deletion and reject unknown scopes', async () => {
+  const store = new Store(':memory:', 'x'.repeat(40));
+  try {
+    const user = await store.createUser('writer', 'strong-password-writer');
+    const token = store.createApiToken(user.id, 'Grok Bot send', 3600, ['mail:read', 'mail:send']);
+    assert.deepEqual(store.findApiToken(token)?.scopes, ['mail:read', 'mail:organize', 'mail:send']);
+    assert.equal(store.listApiTokens(user.id)[0].scopes, 'mail:read mail:organize mail:send');
+    assert.throws(() => store.createApiToken(user.id, 'Bad', 3600, ['mail:admin']), /Invalid API token permissions/);
+    assert.throws(() => store.createApiToken(user.id, 'Empty', 3600, []), /Invalid API token permissions/);
+  } finally {
+    store.close();
+  }
+});
