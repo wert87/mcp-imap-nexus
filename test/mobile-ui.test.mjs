@@ -40,3 +40,22 @@ test('account dashboard renders mobile cards, accessible sections and existing f
   assert.match(html, /name="scope" value="mail:send"/);
   assert.match(html, /name="csrf" value="csrf"/);
 });
+
+test('header and footer remain accessible on login and account pages', () => {
+  const login = loginPage({ title: 'Sign in', csrf: 'csrf', next: '/account', allowRegistration: false, host: 'localhost' });
+  assert.match(login, /<header class="site-header">/);
+  assert.match(login, /<footer class="site-footer">/);
+  assert.match(login, /id="main-content"/);
+  assert.match(login, /href="\/login">Sign in/);
+  const account = accountPage({
+    title: 'Account', csrf: 'csrf',
+    user: { id: 1, username: 'tester', role: 'USER' },
+    accounts: [], grants: [], apiTokens: [], mcpUrl: 'https://example.test/mcp',
+    mode: 'read-write', availableTokenScopes: ['mail:read'],
+  });
+  assert.match(account, /action="\/logout"/);
+  assert.match(account, /name="csrf" value="csrf"/);
+  assert.match(account, /href="#main-content"/);
+  assert.match(STYLE, /\.site-header-inner\s*\{[^}]*flex-direction:column/);
+  assert.match(STYLE, /@media\s*\(min-width:768px\)/);
+});
