@@ -206,14 +206,44 @@ export function accountPage(
 <td data-label="Actions" class="d-flex flex-wrap gap-2 justify-content-md-end"><form method="post" action="/account/grants/${g.id}/revoke" class="d-inline"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger" type="submit">Revoke</button></form></td></tr>`,
         )
         .join('')}</tbody></table>`
-    : '<p class="text-body-secondary small">No applications connected.</p>';
+    : '<p class="text-body-secondary small">No OAuth applications authorized.</p>';
+
+  const timestamp = (value: number | null): string =>
+    value === null ? 'Never used' : new Date(value * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const tokenState = (token: (typeof opts.apiTokens)[number]): 'Revoked' | 'Expired' | 'Active' =>
+    token.revoked_at ? 'Revoked' : token.expires_at !== null && token.expires_at <= Date.now() / 1000 ? 'Expired' : 'Active';
+  const statusBadge = (state: string): string =>
+    `<span class="badge ${state === 'Active' ? 'text-bg-success' : state === 'Expired' ? 'text-bg-warning' : 'text-bg-secondary'}">${esc(state)}</span>`;
+
+  const integrations = [
+    ...opts.apiTokens.map(t => ({
+      type: 'Bearer token', name: t.name, scopes: t.scopes.split(' '), status: tokenState(t),
+      lastUsed: t.last_used_at, expires: t.expires_at, created: t.created_at,
+      action: t.revoked_at ? '' : `<form method="post" action="/account/api-tokens/${t.id}/revoke"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger btn-sm" type="submit">Revoke</button></form>`,
+    })),
+    ...opts.grants.map(g => ({
+      type: 'OAuth', name: g.client_name || g.client_id, scopes: g.scopes, status: 'Active',
+      lastUsed: g.last_used_at, expires: null, created: g.created_at,
+      action: `<form method="post" action="/account/grants/${g.id}/revoke"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger btn-sm" type="submit">Revoke</button></form>`,
+    })),
+  ].sort((a, b) => b.created - a.created);
+  const integrationsTable = integrations.length
+    ? `<div class="table-responsive"><table class="table table-striped table-hover align-middle">
+      <thead><tr><th>Integration</th><th>Authentication</th><th>Permissions</th><th>Status</th><th>Last use</th><th>Expires</th><th>Actions</th></tr></thead>
+      <tbody>${integrations.map(item => `<tr><td><strong>${esc(item.name)}</strong></td>
+      <td><span class="badge text-bg-light border">${esc(item.type)}</span></td>
+      <td>${item.scopes.map(scope => `<code class="me-1">${esc(scope)}</code>`).join('')}</td>
+      <td>${statusBadge(item.status)}</td><td>${esc(timestamp(item.lastUsed))}</td>
+      <td>${item.expires === null ? 'Not specified' : esc(new Date(item.expires * 1000).toISOString().slice(0, 10))}</td>
+      <td>${item.action}</td></tr>`).join('')}</tbody></table></div>`
+    : '<p class="text-body-secondary">No MCP integrations configured yet.</p>';
 
   const apiTokens = opts.apiTokens.length
-    ? `<table class="table table-striped table-hover align-middle"><thead><tr><th>Name</th><th>Expires</th><th>Status</th><th>Actions</th></tr></thead><tbody>${opts.apiTokens.map(t =>
+    ? `<table class="table table-striped table-hover align-middle"><thead><tr><th>Name</th><th>Expires</th><th>Status</th><th>Last use</th><th>Actions</th></tr></thead><tbody>${opts.apiTokens.map(t =>
       `<tr><td data-label="Token"><strong>${esc(t.name)}</strong><br><span class="text-body-secondary small">${esc(t.scopes)}</span></td>
       <td data-label="Expires">${t.expires_at === null ? 'Never' : esc(new Date(t.expires_at * 1000).toISOString().slice(0, 10))}</td>
-      <td data-label="Status">${t.revoked_at ? 'Revoked' : t.expires_at !== null && t.expires_at <= Date.now() / 1000 ? 'Expired' : 'Active'}</td>
-      <td data-label="Actions">${t.revoked_at ? '' : `<form method="post" action="/account/api-tokens/${t.id}/revoke">
+      <td data-label="Status">${statusBadge(tokenState(t))}</td>
+      <td data-label="Last use">${esc(timestamp(t.last_used_at))}</td><td data-label="Actions">${t.revoked_at ? '' : `<form method="post" action="/account/api-tokens/${t.id}/revoke">
       <input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger" type="submit">Revoke</button></form>`}</td></tr>`
     ).join('')}</tbody></table>`
     : '<p class="text-body-secondary small">No API tokens yet.</p>';
@@ -221,8 +251,8 @@ export function accountPage(
   return page(
     opts,
     `<div class="mb-4"><h1 class="mb-2">Your mail integration workspace</h1><p class="text-body-secondary small">Manage email connections, API tokens and application permissions from one place.</p></div>
-<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Account sections"><a href="#overview">Overview</a><a href="#mailboxes">Mailboxes</a><a href="#tokens">API tokens</a><a href="#applications">Applications</a><a href="#security">Security</a></nav>
-<div class="row row-cols-1 row-cols-sm-3 g-3 mb-4"><div class="col"><div class="card p-3 h-100"><strong class="fs-3">${opts.accounts.length}</strong><span class="text-body-secondary small">Mailboxes</span></div></div><div class="col"><div class="card p-3 h-100"><strong class="fs-3">${activeTokens}</strong><span class="text-body-secondary small">Active API tokens</span></div></div><div class="col"><div class="card p-3 h-100"><strong class="fs-3">${opts.grants.length}</strong><span class="text-body-secondary small">Connected applications</span></div></div></div>
+<nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Account sections"><a href="#overview">Overview</a><a href="#mailboxes">Mailboxes</a><a href="#tokens">API tokens</a><a href="#integrations">Integrations</a><a href="#applications">OAuth applications</a><a href="#security">Security</a></nav>
+<div class="row row-cols-1 row-cols-sm-3 g-3 mb-4"><div class="col"><div class="card p-3 h-100"><strong class="fs-3">${opts.accounts.length}</strong><span class="text-body-secondary small">Mailboxes</span></div></div><div class="col"><div class="card p-3 h-100"><strong class="fs-3">${activeTokens}</strong><span class="text-body-secondary small">Active API tokens</span></div></div><div class="col"><div class="card p-3 h-100"><strong class="fs-3">${opts.grants.length}</strong><span class="text-body-secondary small">OAuth authorizations</span></div></div></div>
 <div class="card p-3 p-md-4 mb-3" id="overview"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h2 class="mb-0">Server connection</h2><span class="badge text-bg-success">${esc(opts.mode)}</span></div>
 <p>Add this URL as a remote MCP server / custom connector in Claude or another MCP client:</p>
 <p><code>${esc(opts.mcpUrl)}</code></p>
@@ -232,6 +262,7 @@ export function accountPage(
 app can never do more than both allow. To change an app’s permissions, revoke it below and connect it again.</p></div>
 <div class="card p-3 p-md-4 mb-3" id="mailboxes"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h2>Mail accounts</h2><a class="btn btn-outline-secondary" href="#add-mailbox">+ Add mailbox</a></div><div class="table-responsive">${accounts}</div></div>
 <div class="card p-3 p-md-4 mb-3" id="add-mailbox"><details><summary>+ Configure a new mailbox</summary><p class="text-body-secondary small">First enter the IMAP settings. SMTP is optional and required only to send email.</p>${accountForm(opts.csrf)}</details></div>
+<div class="card p-3 p-md-4 mb-3" id="integrations"><h2>MCP integrations</h2><p class="text-body-secondary small">Bearer tokens and OAuth authorizations in one place. Active means the credential is valid, not that a client is currently connected. Last use is based on server-recorded authentication or OAuth refresh activity.</p>${integrationsTable}</div>
 <div class="card p-3 p-md-4 mb-3" id="tokens"><h2>Personal API tokens</h2>
 <p class="text-body-secondary small">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes, selected permissions and mailbox access levels. The token value is displayed once after creation.</p>
 <div class="table-responsive">${apiTokens}</div>
@@ -248,7 +279,7 @@ ${opts.availableTokenScopes.map(scope => `<label class="form-check d-flex align-
 </fieldset>
 <p class="text-body-secondary small">Sending requires SMTP and organize-send or full mailbox access. Existing tokens keep their original permissions.</p>
 <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" type="submit">Create token</button></div></form></details></div>
-<div class="card p-3 p-md-4 mb-3" id="applications"><h2>Connected applications</h2><div class="table-responsive">${grants}</div></div>
+<div class="card p-3 p-md-4 mb-3" id="applications"><h2>OAuth applications</h2><p class="text-body-secondary small">Only applications authorized using OAuth appear here. Clients using Bearer tokens are listed under MCP integrations and API tokens.</p><div class="table-responsive">${grants}</div></div>
 <div class="card p-3 p-md-4 mb-3" id="security"><details><summary>Change account password</summary>
 <form method="post" action="/account/password"><input type="hidden" name="csrf" value="${csrf}">
 <label>Current password</label><input class="form-control" type="password" name="current" autocomplete="current-password" required>
