@@ -102,6 +102,18 @@ CREATE TABLE IF NOT EXISTS tokens (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS tokens_grant ON tokens(grant_id);
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  scopes TEXT NOT NULL,
+  expires_at INTEGER,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS api_tokens_user ON api_tokens(user_id);
 CREATE TABLE IF NOT EXISTS web_sessions (
   id_hash TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -146,6 +158,7 @@ export class Store {
     this.db.prepare('DELETE FROM auth_codes WHERE expires_at < ?').run(t);
     this.db.prepare('DELETE FROM tokens WHERE expires_at < ?').run(t);
     this.db.prepare('DELETE FROM web_sessions WHERE expires_at < ?').run(t);
+    this.db.prepare('DELETE FROM api_tokens WHERE expires_at IS NOT NULL AND expires_at < ?').run(t);
     // Grants without any remaining token are dead.
     this.db.prepare('DELETE FROM grants WHERE id NOT IN (SELECT DISTINCT grant_id FROM tokens)').run();
   }
@@ -256,6 +269,43 @@ export class Store {
 
   accountConfigs(userId: number): AccountConfig[] {
     return this.listMailAccounts(userId).map((a) => ({ name: a.name, ...a.settings }));
+  }
+
+  // ---- Long-lived personal API tokens ------------------------------------------------------
+
+  createApiToken(userId: number, name: string, lifetimeSeconds: number | null): string {
+    const label = name.trim();
+    if (!label || label.length > 100) throw new Error('Token name must be 1–100 characters.');
+    if (lifetimeSeconds !== null && (!Number.isSafeInteger(lifetimeSeconds) || lifetimeSeconds <= 0)) {
+      throw new Error('Invalid token lifetime.');
+    }
+    if (!this.getUser(userId)) throw new Error('User not found.');
+    const token = 'mcpim_' + randomToken(32);
+    this.db.prepare(
+      'INSERT INTO api_tokens (user_id, name, token_hash, scopes, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(userId, label, hashToken(token), 'mail:read', lifetimeSeconds === null ? null : now() + lifetimeSeconds, now());
+    return token;
+  }
+
+  listApiTokens(userId: number): Array<{ id: number; name: string; scopes: string; created_at: number; expires_at: number | null; last_used_at: number | null; revoked_at: number | null }> {
+    return this.db.prepare(
+      'SELECT id, name, scopes, created_at, expires_at, last_used_at, revoked_at FROM api_tokens WHERE user_id = ? ORDER BY id DESC',
+    ).all(userId) as Array<{ id: number; name: string; scopes: string; created_at: number; expires_at: number | null; last_used_at: number | null; revoked_at: number | null }>;
+  }
+
+  findApiToken(token: string): { id: number; userId: number; scopes: string[]; expiresAt: number } | undefined {
+    if (!/^mcpim_[A-Za-z0-9_-]{43}$/.test(token)) return undefined;
+    const row = this.db.prepare(
+      `SELECT id, user_id, scopes, expires_at FROM api_tokens
+       WHERE token_hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
+    ).get(hashToken(token), now()) as { id: number; user_id: number; scopes: string; expires_at: number | null } | undefined;
+    if (!row || !this.getUser(row.user_id)) return undefined;
+    this.db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now(), row.id);
+    return { id: row.id, userId: row.user_id, scopes: row.scopes.split(' '), expiresAt: row.expires_at ?? 253402300799 };
+  }
+
+  revokeApiToken(userId: number, id: number): void {
+    this.db.prepare('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL').run(now(), id, userId);
   }
 
   // ---- OAuth clients -----------------------------------------------------------------------
