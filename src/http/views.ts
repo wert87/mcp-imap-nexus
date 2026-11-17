@@ -355,7 +355,7 @@ export function adminUsersPage(opts: PageOptions, users: User[]): string {
   </section>`);
 }
 
-export function adminUserPage(opts: PageOptions, target?: User): string {
+export function adminUserPage(opts: PageOptions & { managedTokens?: Array<{ id: number; name: string; scopes: string; expires_at: number | null; revoked_at: number | null }>; availableTokenScopes?: string[] }, target?: User): string {
   const action = target ? `/admin/users/${target.id}` : '/admin/users/new';
   const csrf = `<input type="hidden" name="csrf" value="${esc(opts.csrf)}">`;
   const password = `<label>New password <input name="password" type="password" autocomplete="new-password" required></label>
@@ -374,7 +374,20 @@ export function adminUserPage(opts: PageOptions, target?: User): string {
         <div class="actions"><button name="action" value="edit">${target ? 'Save changes' : 'Create user'}</button></div>
       </form>
     </section>
-    ${target ? `<section class="card">
+    ${target ? `<section class="card" id="managed-tokens">
+      <h2>Manage MCP tokens for ${esc(target.username)}</h2>
+      <p class="muted">Administrator delegated access: create or revoke tokens for this user without signing in as them. The token belongs to the selected user and is displayed only once.</p>
+      ${!target.active ? '<p class="error">This account is inactive. Activate it before creating tokens.</p>' : ''}
+      <div class="table-scroll mobile-records"><table><thead><tr><th>Name</th><th>Scopes</th><th>Expiry</th><th>Action</th></tr></thead><tbody>
+      ${(opts.managedTokens ?? []).map(t => `<tr><td data-label="Name">${esc(t.name)}</td><td data-label="Scopes">${esc(t.scopes)}</td><td data-label="Expiry">${t.expires_at ? esc(new Date(t.expires_at * 1000).toISOString().slice(0, 10)) : 'Never'}</td><td data-label="Action">${t.revoked_at ? 'Revoked' : `<form method="post" action="/admin/users/${target.id}/api-tokens/${t.id}/revoke">${csrf}<button class="danger" type="submit">Revoke</button></form>`}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${target.active ? `<form method="post" action="/admin/users/${target.id}/api-tokens">${csrf}
+      <label>Token name<input type="text" name="name" maxlength="100" required placeholder="MCP integration"></label>
+      <label>Expiration<select name="duration" required><option value="30d">30 days</option><option value="90d">90 days</option><option value="365d" selected>1 year</option><option value="never">Never</option></select></label>
+      <fieldset><legend>Permissions</legend>${(opts.availableTokenScopes ?? []).map(scope => `<label class="check"><input type="checkbox" name="scope" value="${esc(scope)}" ${scope === SCOPES.read ? 'checked disabled' : ''}><span>${esc(SCOPE_DESCRIPTIONS[scope] ?? scope)}</span></label>`).join('')}<input type="hidden" name="scope" value="mail:read"></fieldset>
+      <button type="submit">Create token for ${esc(target.username)}</button></form>` : ''}
+    </section>
+    <section class="card">
       <h2>Reset password</h2>
       <p>Resetting the password revokes existing sessions, OAuth authorizations and API tokens.</p>
       <form method="post" action="${action}">${csrf}${password}
