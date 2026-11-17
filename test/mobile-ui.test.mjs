@@ -71,3 +71,21 @@ test('admin user page exposes delegated MCP token management without switching s
   assert.match(html, /name="csrf" value="csrf"/);
   assert.match(html, /name="scope" value="mail:send"/);
 });
+
+test('unified integrations distinguish Bearer tokens from OAuth and show recorded usage', () => {
+  const html = accountPage({
+    title: 'Account', csrf: 'csrf',
+    user: { id: 1, username: 'tester', role: 'USER' },
+    accounts: [],
+    grants: [{ id: 4, client_id: 'oauth-app', client_name: 'OAuth Client', scopes: ['mail:read'], created_at: 1700000000, last_used_at: null }],
+    apiTokens: [{ id: 5, name: 'Grok Bot', scopes: 'mail:read mail:send', created_at: 1700000000, expires_at: 1900000000, last_used_at: 1700000100, revoked_at: null }],
+    mcpUrl: 'https://example.test/mcp', mode: 'read-write', availableTokenScopes: ['mail:read', 'mail:send'],
+  });
+  assert.match(html, /id="integrations"/);
+  assert.match(html, /Grok Bot/);
+  assert.match(html, /Bearer token/);
+  assert.match(html, /OAuth Client/);
+  assert.match(html, /OAuth applications/);
+  assert.match(html, /Last use/);
+  assert.match(html, /2023-11-14 22:15 UTC/);
+});
