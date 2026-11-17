@@ -72,7 +72,7 @@ export function page(opts: PageOptions, body: string): string {
     : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(opts.title)} · mcp-imap</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/static/style.css"></head>
+<title>${esc(opts.title)} · mcp-imap</title><link rel="stylesheet" href="/static/bootstrap.min.css"><link rel="stylesheet" href="/static/style.css"></head>
 <body data-bs-theme="auto"><header class="navbar px-3 py-3"><div class="container-fluid"><a class="brand" href="/account">✉ MCP IMAP</a><div class="d-flex align-items-center gap-3">${nav}</div></div></header>
 <main>${opts.error ? `<div class="error">${esc(opts.error)}</div>` : ''}${
     opts.notice ? `<div class="notice">${esc(opts.notice)}</div>` : ''
