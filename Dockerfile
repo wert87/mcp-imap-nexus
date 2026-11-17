@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 COPY src ./src
@@ -8,7 +8,7 @@ RUN npm ci --ignore-scripts && npm run build && npm prune --omit=dev \
            node_modules/pdfjs-dist/types node_modules/pdfjs-dist/image_decoders \
            node_modules/@tesseract.js-data/*/4.0.0
 
-FROM node:24-alpine
+FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
     MCP_IMAP_HTTP_HOST=0.0.0.0 \
     MCP_IMAP_HTTP_PORT=3000 \
