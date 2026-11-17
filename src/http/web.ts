@@ -1,4 +1,5 @@
 import express, { type Request, type Response, type Router } from 'express';
+import { readFileSync } from 'node:fs';
 import { rateLimit } from 'express-rate-limit';
 import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
@@ -150,7 +151,7 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
   router.use(express.urlencoded({ extended: false, limit: '100kb' }));
   router.use((_req, res, next) => {
     res.set({
-      'Content-Security-Policy': "default-src 'none'; style-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+      'Content-Security-Policy': "default-src 'none'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
@@ -211,6 +212,10 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
     };
 
   const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false });
+
+  router.get('/static/bootstrap.min.css', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=86400').type('css').send(readFileSync(new URL('./assets/bootstrap.min.css', import.meta.url), 'utf8'));
+  });
 
   router.get('/static/style.css', (_req, res) => {
     res.set('Cache-Control', 'public, max-age=3600').type('css').send(STYLE);
