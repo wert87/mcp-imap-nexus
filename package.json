@@ -13,7 +13,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/index.js",
+    "build": "tsc -p tsconfig.json && mkdir -p dist/http/assets && cp src/http/assets/bootstrap.min.css dist/http/assets/bootstrap.min.css && chmod +x dist/index.js",
     "prepare": "npm run build",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
