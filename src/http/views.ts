@@ -261,7 +261,7 @@ export function accountPage(
       `<tr><td data-label="Token"><strong>${esc(t.name)}</strong><br><span class="muted">${esc(t.scopes)}</span></td>
       <td data-label="Expires">${t.expires_at === null ? 'Never' : esc(new Date(t.expires_at * 1000).toISOString().slice(0, 10))}</td>
       <td data-label="Status">${t.revoked_at ? 'Revoked' : t.expires_at !== null && t.expires_at <= Date.now() / 1000 ? 'Expired' : 'Active'}</td>
-      <td>${t.revoked_at ? '' : `<form method="post" action="/account/api-tokens/${t.id}/revoke">
+      <td data-label="Actions">${t.revoked_at ? '' : `<form method="post" action="/account/api-tokens/${t.id}/revoke">
       <input type="hidden" name="csrf" value="${csrf}"><button class="danger" type="submit">Revoke</button></form>`}</td></tr>`
     ).join('')}</tbody></table>`
     : '<p class="muted">No API tokens yet.</p>';
