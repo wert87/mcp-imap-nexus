@@ -12,35 +12,48 @@ export function esc(value: unknown): string {
 }
 
 export const STYLE = `
-:root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#5f6b7a; --border:#dde1e7; --accent:#2f5bea; --accent-text:#fff; --danger:#c62828; --ok:#2e7d32; }
-@media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1d2128; --text:#e6e9ee; --muted:#9aa4b2; --border:#2f3540; --accent:#6d8dff; --accent-text:#0d1020; --danger:#ef6b6b; --ok:#6fcf73; } }
-* { box-sizing: border-box; }
-a { color:var(--accent); }
-body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
-header { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--border); background:var(--card); }
-header .brand { font-weight:600; color:inherit; text-decoration:none; }
-main { max-width:760px; margin:24px auto; padding:0 16px; }
-.card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:20px; margin-bottom:20px; }
-.narrow { max-width:420px; margin-left:auto; margin-right:auto; }
-h1 { font-size:1.4rem; margin:0 0 12px; } h2 { font-size:1.1rem; margin:0 0 12px; }
-label { display:block; margin:10px 0 4px; font-weight:500; }
-input[type=text], input[type=password], input[type=number], input[type=email] { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
-.check { display:flex; gap:8px; align-items:flex-start; margin:8px 0; font-weight:normal; }
-.check input { margin-top:4px; }
-.grid { display:grid; grid-template-columns:1fr 120px; gap:0 12px; }
-button, .button { display:inline-block; padding:8px 16px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:var(--accent-text); font:inherit; cursor:pointer; text-decoration:none; }
-button.secondary, .button.secondary { background:transparent; color:var(--text); border-color:var(--border); }
+:root { color-scheme: light dark; --bs-body-bg: #f5f7fb; --bs-body-color:#18243a; --brand:#4256d6; }
+body { background:var(--bs-body-bg); color:var(--bs-body-color); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+header { background:var(--bs-body-bg); border-bottom:1px solid var(--bs-border-color); }
+header .brand { font-size:1.1rem; font-weight:750; letter-spacing:-.02em; text-decoration:none; color:var(--bs-body-color); }
+main { max-width:1120px; margin:0 auto; padding:1.5rem 1rem 4rem; }
+.card { background:var(--bs-body-bg); border:1px solid var(--bs-border-color); border-radius:1rem; padding:1.5rem; margin-bottom:1.25rem; box-shadow:0 4px 18px rgba(21,37,80,.035); }
+.narrow { max-width:470px; margin:3rem auto; }
+h1 { font-size:1.65rem; font-weight:750; letter-spacing:-.035em; margin-bottom:1rem; }
+h2 { font-size:1.15rem; font-weight:700; margin-bottom:1rem; }
+label { display:block; font-weight:600; margin:.85rem 0 .3rem; }
+input[type=text], input[type=password], input[type=number], input[type=email], select { display:block; width:100%; padding:.65rem .8rem; border:1px solid var(--bs-border-color); border-radius:.6rem; background:var(--bs-body-bg); color:var(--bs-body-color); }
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline:3px solid rgba(66,86,214,.45); outline-offset:2px; }
+.check { display:flex; gap:.75rem; align-items:flex-start; margin:.7rem 0; font-weight:400; }
+.check input { margin-top:.35rem; flex-shrink:0; }
+.grid { display:grid; grid-template-columns:minmax(0,1fr) 130px; gap:0 1rem; }
+button, .button { display:inline-block; border:1px solid var(--brand); background:var(--brand); color:#fff; padding:.6rem 1rem; border-radius:.6rem; text-decoration:none; font-weight:600; cursor:pointer; }
+button:hover, .button:hover { filter:brightness(.93); color:#fff; }
+button.secondary, .button.secondary { background:transparent; color:var(--bs-body-color); border-color:var(--bs-border-color); }
+button.danger { background:transparent; color:#c13e4d; border-color:#e3a3a9; }
 .row-actions { text-align:right; white-space:nowrap; }
-button.danger { background:transparent; color:var(--danger); border-color:var(--danger); }
-.actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+.actions { display:flex; flex-wrap:wrap; gap:.55rem; margin-top:1rem; align-items:center; }
 .inline { display:inline; }
-.muted { color:var(--muted); font-size:.9rem; }
-.error { color:var(--danger); border:1px solid var(--danger); border-radius:6px; padding:8px 12px; margin-bottom:12px; }
-.notice { color:var(--ok); border:1px solid var(--ok); border-radius:6px; padding:8px 12px; margin-bottom:12px; }
-table { width:100%; border-collapse:collapse; } td, th { text-align:left; padding:8px 4px; border-bottom:1px solid var(--border); vertical-align:top; }
-code { background:var(--bg); padding:1px 4px; border-radius:4px; word-break:break-all; }
-fieldset { border:1px solid var(--border); border-radius:8px; margin:16px 0 0; padding:4px 14px 14px; } legend { padding:0 6px; color:var(--muted); }
-@media (max-width:520px) { .grid { grid-template-columns:1fr; } }
+.muted { color:var(--bs-secondary-color); font-size:.9rem; }
+.error { padding:1rem; border-radius:.75rem; border:1px solid #ed9ba3; background:rgba(220,53,69,.08); color:var(--bs-body-color); margin-bottom:1rem; }
+.notice { padding:1rem; border-radius:.75rem; border:1px solid #87c6a2; background:rgba(25,135,84,.09); margin-bottom:1rem; }
+table { width:100%; border-collapse:collapse; }
+td, th { padding:.85rem .55rem; border-bottom:1px solid var(--bs-border-color); vertical-align:middle; text-align:left; }
+code { background:var(--bs-tertiary-bg); padding:.2rem .4rem; border-radius:.4rem; overflow-wrap:anywhere; }
+fieldset { border:1px solid var(--bs-border-color); border-radius:.8rem; padding:1rem; margin:1.25rem 0; min-width:0; }
+legend { float:none; width:auto; padding:0 .4rem; font-size:1rem; font-weight:700; }
+.app-nav { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1.5rem; }
+.app-nav a { padding:.5rem .85rem; border:1px solid var(--bs-border-color); border-radius:99px; color:var(--bs-body-color); text-decoration:none; font-size:.9rem; }
+.app-nav a:hover { background:var(--bs-tertiary-bg); }
+.stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+.stat { background:var(--bs-tertiary-bg); border-radius:.8rem; padding:1.15rem; }
+.stat strong { display:block; font-size:1.65rem; line-height:1.3; }
+.section-head { display:flex; justify-content:space-between; gap:1rem; align-items:center; flex-wrap:wrap; }
+.status-pill { display:inline-block; border-radius:99px; background:rgba(25,135,84,.12); color:var(--bs-success-text-emphasis); padding:.25rem .65rem; font-size:.8rem; font-weight:700; }
+details > summary { cursor:pointer; font-weight:650; padding:.4rem 0; }
+details[open] > summary { margin-bottom:1rem; }
+.table-scroll { overflow-x:auto; }
+@media (max-width:650px) { .grid,.stats { grid-template-columns:1fr; } .card { padding:1rem; } .row-actions { white-space:normal; } main { padding:1rem .7rem 3rem; } .app-nav { flex-wrap:nowrap; overflow-x:auto; padding-bottom:.5rem; } .app-nav a { white-space:nowrap; } }
 `;
 
 interface PageOptions {
@@ -59,8 +72,8 @@ export function page(opts: PageOptions, body: string): string {
     : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(opts.title)} · mcp-imap</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><a class="brand" href="/account">mcp-imap</a>${nav}</header>
+<title>${esc(opts.title)} · mcp-imap</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/static/style.css"></head>
+<body data-bs-theme="auto"><header class="navbar px-3 py-3"><div class="container-fluid"><a class="brand" href="/account">✉ MCP IMAP</a><div class="d-flex align-items-center gap-3">${nav}</div></div></header>
 <main>${opts.error ? `<div class="error">${esc(opts.error)}</div>` : ''}${
     opts.notice ? `<div class="notice">${esc(opts.notice)}</div>` : ''
   }${body}</main></body></html>`;
@@ -205,6 +218,7 @@ export function accountPage(
   opts: PageOptions & { accounts: MailAccount[]; grants: (Grant & { client_name?: string })[]; apiTokens: Array<{ id: number; name: string; scopes: string; created_at: number; expires_at: number | null; last_used_at: number | null; revoked_at: number | null }>; mcpUrl: string; mode: string; availableTokenScopes: string[] },
 ): string {
   const csrf = esc(opts.csrf);
+  const activeTokens = opts.apiTokens.filter(t => !t.revoked_at && (t.expires_at === null || t.expires_at > Date.now() / 1000)).length;
   const accounts = opts.accounts.length
     ? `<table><tr><th>Name / permissions</th><th>Login</th><th></th></tr>${opts.accounts
         .map(
@@ -243,19 +257,22 @@ export function accountPage(
 
   return page(
     opts,
-    `<div class="card"><h1>Your MCP server</h1>
+    `<div class="mb-4"><h1 class="mb-2">Your mail integration workspace</h1><p class="muted">Manage email connections, API tokens and application permissions from one place.</p></div>
+<nav class="app-nav" aria-label="Account sections"><a href="#overview">Overview</a><a href="#mailboxes">Mailboxes</a><a href="#tokens">API tokens</a><a href="#applications">Applications</a><a href="#security">Security</a></nav>
+<div class="stats mb-4"><div class="stat"><strong>${opts.accounts.length}</strong><span class="muted">Mailboxes</span></div><div class="stat"><strong>${activeTokens}</strong><span class="muted">Active API tokens</span></div><div class="stat"><strong>${opts.grants.length}</strong><span class="muted">Connected applications</span></div></div>
+<div class="card" id="overview"><div class="section-head"><h2 class="mb-0">Server connection</h2><span class="status-pill">${esc(opts.mode)}</span></div>
 <p>Add this URL as a remote MCP server / custom connector in Claude or another MCP client:</p>
 <p><code>${esc(opts.mcpUrl)}</code></p>
 <p class="muted">Server mode: <strong>${esc(opts.mode)}</strong>.</p>
 <p class="muted">Permissions work in two layers: each <strong>mail account</strong> has an upper limit (change it with
 <em>Edit</em>), and each <strong>connected application</strong> gets the permissions you tick when connecting it. An
 app can never do more than both allow. To change an app’s permissions, revoke it below and connect it again.</p></div>
-<div class="card"><h2>Mail accounts</h2>${accounts}</div>
-<div class="card"><h2>Add mail account</h2>${accountForm(opts.csrf)}</div>
-<div class="card"><h2>Personal API tokens</h2>
+<div class="card" id="mailboxes"><div class="section-head"><h2>Mail accounts</h2><a class="button secondary" href="#add-mailbox">+ Add mailbox</a></div><div class="table-scroll">${accounts}</div></div>
+<div class="card" id="add-mailbox"><details><summary>+ Configure a new mailbox</summary><p class="muted">First enter the IMAP settings. SMTP is optional and required only to send email.</p>${accountForm(opts.csrf)}</details></div>
+<div class="card" id="tokens"><h2>Personal API tokens</h2>
 <p class="muted">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes, selected permissions and mailbox access levels. The token value is displayed once after creation.</p>
-${apiTokens}
-<form method="post" action="/account/api-tokens">
+<div class="table-scroll">${apiTokens}</div>
+<details><summary>+ Create personal API token</summary><form method="post" action="/account/api-tokens">
 <input type="hidden" name="csrf" value="${csrf}">
 <label>Token name</label><input type="text" name="name" maxlength="100" required placeholder="Grok Bot">
 <label>Expiration</label><select name="duration" required>
@@ -267,13 +284,13 @@ ${opts.availableTokenScopes.map(scope => `<label class="check"><input type="chec
 <input type="hidden" name="scope" value="mail:read">
 </fieldset>
 <p class="muted">Sending requires SMTP and organize-send or full mailbox access. Existing tokens keep their original permissions.</p>
-<div class="actions"><button type="submit">Create token</button></div></form></div>
-<div class="card"><h2>Connected applications</h2>${grants}</div>
-<div class="card"><h2>Change password</h2>
+<div class="actions"><button type="submit">Create token</button></div></form></details></div>
+<div class="card" id="applications"><h2>Connected applications</h2><div class="table-scroll">${grants}</div></div>
+<div class="card" id="security"><details><summary>Change account password</summary>
 <form method="post" action="/account/password"><input type="hidden" name="csrf" value="${csrf}">
 <label>Current password</label><input type="password" name="current" autocomplete="current-password" required>
 <label>New password (min. 10 characters)</label><input type="password" name="password" autocomplete="new-password" minlength="10" required>
-<div class="actions"><button type="submit">Change password</button></div></form></div>`,
+<div class="actions"><button type="submit">Change password</button></div></form></details></div>`,
   );
 }
 
