@@ -1,4 +1,5 @@
 name: CI
+# Successful pushes to upstream-base trigger the Docker publish workflow.
 
 on:
   push:
