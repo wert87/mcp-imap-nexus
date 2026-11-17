@@ -369,6 +369,13 @@ export class Store {
     }
     return this.tx(() => {
       if (!this.getUser(userId)) throw new Error('User not found.');
+      const allowed = new Set(['mail:read', 'mail:organize', 'mail:send', 'mail:delete']);
+      if (!Array.isArray(scopes) || scopes.length === 0 || scopes.some((scope) => !allowed.has(scope))) {
+        throw new Error('Invalid API token permissions.');
+      }
+      const granted = new Set(['mail:read', ...scopes]);
+      if (granted.has('mail:send') || granted.has('mail:delete')) granted.add('mail:organize');
+      const normalized = ['mail:read', 'mail:organize', 'mail:delete', 'mail:send'].filter((scope) => granted.has(scope));
       const token = 'mcpim_' + randomToken(32);
       this.db.prepare(
         'INSERT INTO api_tokens (user_id, name, token_hash, scopes, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)',
