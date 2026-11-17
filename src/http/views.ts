@@ -56,9 +56,9 @@ export function loginPage(
     `<div class="card p-3 p-md-4 mb-3 mx-auto col-12 col-md-8 col-lg-6"><h1>Sign in to mcp-imap</h1>${signInContext(opts.host, opts.clientName)}
 <form method="post" action="/login">
 <input type="hidden" name="csrf" value="${esc(opts.csrf)}"><input type="hidden" name="next" value="${esc(opts.next)}">
-<label for="username">Username</label><input id="username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus value="${esc(opts.username)}">
-<label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required>
-<div class="d-flex flex-wrap gap-2 mt-3"><button type="submit">Sign in</button></div></form>
+<label for="username">Username</label><input class="form-control" id="username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus value="${esc(opts.username)}">
+<label for="password">Password</label><input class="form-control" id="password" type="password" name="password" autocomplete="current-password" required>
+<div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" type="submit">Sign in</button></div></form>
 ${
   opts.allowRegistration
     ? `<p class="text-body-secondary small">No account yet? <a href="/register?next=${encodeURIComponent(opts.next)}">Create one</a>.</p>`
@@ -73,10 +73,10 @@ export function registerPage(opts: PageOptions & { next: string; username?: stri
     `<div class="card p-3 p-md-4 mb-3 mx-auto col-12 col-md-8 col-lg-6"><h1>Create an mcp-imap account</h1>${signInContext(opts.host, opts.clientName)}
 <form method="post" action="/register">
 <input type="hidden" name="csrf" value="${esc(opts.csrf)}"><input type="hidden" name="next" value="${esc(opts.next)}">
-<label for="username">Username</label><input id="username" type="text" name="username" autocomplete="username" required value="${esc(opts.username)}">
-<label for="password">Password (min. 10 characters)</label><input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
-<label for="password2">Repeat password</label><input id="password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
-<div class="d-flex flex-wrap gap-2 mt-3"><button type="submit">Create account</button></div></form>
+<label for="username">Username</label><input class="form-control" id="username" type="text" name="username" autocomplete="username" required value="${esc(opts.username)}">
+<label for="password">Password (min. 10 characters)</label><input class="form-control" id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<label for="password2">Repeat password</label><input class="form-control" id="password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
+<div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" type="submit">Create account</button></div></form>
 <p class="text-body-secondary small">Already registered? <a href="/login?next=${encodeURIComponent(opts.next)}">Sign in</a>.</p></div>`,
   );
 }
@@ -95,7 +95,7 @@ export function consentPage(
     .map((scope) => {
       const required = scope === SCOPES.read;
       const checked = required || opts.requested.includes(scope);
-      return `<label class="form-check d-flex align-items-start gap-2"><input type="checkbox" name="scope" value="${esc(scope)}"${checked ? ' checked' : ''}${
+      return `<label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="scope" value="${esc(scope)}"${checked ? ' checked' : ''}${
         required ? ' disabled' : ''
       }><span><strong>${esc(SCOPE_DESCRIPTIONS[scope] ?? scope)}</strong><br><span class="text-body-secondary small">${esc(scope)}</span></span></label>`;
     })
@@ -115,7 +115,7 @@ ${
 <input type="hidden" name="scope" value="${SCOPES.read}">
 <fieldset><legend>Permissions</legend>${checks}</fieldset>
 <p class="text-body-secondary small">The permission level of each mail account still applies on top of this (see your account page).</p>
-<div class="d-flex flex-wrap gap-2 mt-3"><button type="submit" name="action" value="approve">Allow</button>
+<div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" type="submit" name="action" value="approve">Allow</button>
 <button class="btn btn-outline-secondary" type="submit" name="action" value="deny">Deny</button></div></form></div>`,
   );
 }
@@ -155,25 +155,25 @@ function accountForm(csrf: string, account?: MailAccount): string {
 <fieldset><legend>IMAP</legend>
 <div class="row row-cols-1 row-cols-sm-2 g-3"><div><label>Host</label><input class="form-control" type="text" name="imap_host" required value="${v(s?.imap.host)}"></div>
 <div><label>Port</label><input class="form-control" type="number" name="imap_port" min="1" max="65535" value="${v(s?.imap.port ?? 993)}"></div></div>
-<label class="form-check d-flex align-items-start gap-2"><input type="checkbox" name="imap_secure" value="1"${checked(s?.imap.secure, true)}> Use TLS (port 993). Without it, STARTTLS is used when offered.</label>
+<label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="imap_secure" value="1"${checked(s?.imap.secure, true)}> Use TLS (port 993). Without it, STARTTLS is used when offered.</label>
 <label>Username</label><input class="form-control" type="text" name="imap_user" required autocomplete="off" value="${v(s?.imap.user)}">
 <label>Password${account ? ' <span class="text-body-secondary small">(leave empty to keep)</span>' : ''}</label><input class="form-control" type="password" name="imap_password" autocomplete="new-password"${account ? '' : ' required'}>
-<label class="form-check d-flex align-items-start gap-2"><input type="checkbox" name="imap_tls_insecure" value="1"${checked(s ? !s.imap.tlsRejectUnauthorized : false, false)}> Accept self-signed certificates</label>
+<label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="imap_tls_insecure" value="1"${checked(s ? !s.imap.tlsRejectUnauthorized : false, false)}> Accept self-signed certificates</label>
 </fieldset>
 <fieldset><legend>SMTP (optional, for sending)</legend>
 <div class="row row-cols-1 row-cols-sm-2 g-3"><div><label>Host</label><input class="form-control" type="text" name="smtp_host" value="${v(s?.smtp?.host)}"></div>
 <div><label>Port</label><input class="form-control" type="number" name="smtp_port" min="1" max="65535" value="${v(s?.smtp?.port ?? 465)}"></div></div>
-<label class="form-check d-flex align-items-start gap-2"><input type="checkbox" name="smtp_secure" value="1"${checked(s?.smtp?.secure, true)}> Use TLS (port 465). Without it, STARTTLS is used (port 587).</label>
+<label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="smtp_secure" value="1"${checked(s?.smtp?.secure, true)}> Use TLS (port 465). Without it, STARTTLS is used (port 587).</label>
 <label>Username <span class="text-body-secondary small">(empty = IMAP username)</span></label><input class="form-control" type="text" name="smtp_user" autocomplete="off" value="${v(
     s?.smtp && s.smtp.user !== s.imap.user ? s.smtp.user : '',
   )}">
 <label>Password <span class="text-body-secondary small">(empty = ${account ? 'keep / ' : ''}IMAP password)</span></label><input class="form-control" type="password" name="smtp_password" autocomplete="new-password">
 <label>From address</label><input class="form-control" type="text" name="smtp_from" placeholder="Jane Doe &lt;jane@example.com&gt;" value="${v(s?.smtp?.from)}">
-<label class="form-check d-flex align-items-start gap-2"><input type="checkbox" name="smtp_save_to_sent" value="1"${checked(s?.smtp?.saveToSent, true)}> Save sent messages to the Sent folder (disable for Gmail)</label>
+<label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="smtp_save_to_sent" value="1"${checked(s?.smtp?.saveToSent, true)}> Save sent messages to the Sent folder (disable for Gmail)</label>
 </fieldset>
 ${accessFieldset(s?.access ?? 'organize')}
-<div class="d-flex flex-wrap gap-2 mt-3"><button type="submit">${account ? 'Save' : 'Add account'}</button>${
-    account ? '<a class="btn btn-primary btn-outline-secondary" href="/account">Cancel</a>' : ''
+<div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" type="submit">${account ? 'Save' : 'Add account'}</button>${
+    account ? '<a class="btn btn-outline-secondary" href="/account">Cancel</a>' : ''
   }</div></form>`;
 }
 
@@ -189,7 +189,7 @@ export function accountPage(
 <td data-label="Login">${esc(a.settings.imap.user)}<br><span class="text-body-secondary small">${esc(a.settings.imap.host)}${a.settings.smtp ? ' · SMTP ' + esc(a.settings.smtp.host) : ''}</span></td>
 <td data-label="Actions" class="d-flex flex-wrap gap-2 justify-content-md-end">
 <form method="post" action="/account/mail/${a.id}/test" class="d-inline"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-secondary" type="submit">Test</button></form>
-<a class="btn btn-primary btn-outline-secondary" href="/account/mail/${a.id}">Edit</a>
+<a class="btn btn-outline-secondary" href="/account/mail/${a.id}">Edit</a>
 <form method="post" action="/account/mail/${a.id}/delete" class="d-inline"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger" type="submit">Delete</button></form>
 </td></tr>`,
         )
@@ -222,7 +222,7 @@ export function accountPage(
     opts,
     `<div class="mb-4"><h1 class="mb-2">Your mail integration workspace</h1><p class="text-body-secondary small">Manage email connections, API tokens and application permissions from one place.</p></div>
 <nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Account sections"><a href="#overview">Overview</a><a href="#mailboxes">Mailboxes</a><a href="#tokens">API tokens</a><a href="#applications">Applications</a><a href="#security">Security</a></nav>
-<div class="row row-cols-1 row-cols-sm-3 g-3 mb-4"><div class="col"><strong>${opts.accounts.length}</strong><span class="text-body-secondary small">Mailboxes</span></div><div class="col"><strong>${activeTokens}</strong><span class="text-body-secondary small">Active API tokens</span></div><div class="col"><strong>${opts.grants.length}</strong><span class="text-body-secondary small">Connected applications</span></div></div>
+<div class="row row-cols-1 row-cols-sm-3 g-3 mb-4"><div class="col"><div class="card p-3 h-100"><strong>${opts.accounts.length}</strong><span class="text-body-secondary small">Mailboxes</span></div><div class="col"><strong>${activeTokens}</strong><span class="text-body-secondary small">Active API tokens</span></div><div class="col"><strong>${opts.grants.length}</strong><span class="text-body-secondary small">Connected applications</span></div></div>
 <div class="card p-3 p-md-4 mb-3" id="overview"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h2 class="mb-0">Server connection</h2><span class="badge text-bg-success">${esc(opts.mode)}</span></div>
 <p>Add this URL as a remote MCP server / custom connector in Claude or another MCP client:</p>
 <p><code>${esc(opts.mcpUrl)}</code></p>
@@ -230,7 +230,7 @@ export function accountPage(
 <p class="text-body-secondary small">Permissions work in two layers: each <strong>mail account</strong> has an upper limit (change it with
 <em>Edit</em>), and each <strong>connected application</strong> gets the permissions you tick when connecting it. An
 app can never do more than both allow. To change an app’s permissions, revoke it below and connect it again.</p></div>
-<div class="card p-3 p-md-4 mb-3" id="mailboxes"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h2>Mail accounts</h2><a class="btn btn-primary btn-outline-secondary" href="#add-mailbox">+ Add mailbox</a></div><div class="table-responsive">${accounts}</div></div>
+<div class="card p-3 p-md-4 mb-3" id="mailboxes"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h2>Mail accounts</h2><a class="btn btn-outline-secondary" href="#add-mailbox">+ Add mailbox</a></div><div class="table-responsive">${accounts}</div></div>
 <div class="card p-3 p-md-4 mb-3" id="add-mailbox"><details><summary>+ Configure a new mailbox</summary><p class="text-body-secondary small">First enter the IMAP settings. SMTP is optional and required only to send email.</p>${accountForm(opts.csrf)}</details></div>
 <div class="card p-3 p-md-4 mb-3" id="tokens"><h2>Personal API tokens</h2>
 <p class="text-body-secondary small">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes, selected permissions and mailbox access levels. The token value is displayed once after creation.</p>
@@ -243,17 +243,17 @@ app can never do more than both allow. To change an app’s permissions, revoke 
 <option value="365d" selected>1 year</option><option value="never">Never (use with care)</option>
 </select>
 <fieldset><legend>Token permissions</legend>
-${opts.availableTokenScopes.map(scope => `<label class="form-check d-flex align-items-start gap-2"><input type="checkbox" name="scope" value="${esc(scope)}"${scope === SCOPES.read ? ' checked disabled' : ''}><span><strong>${esc(SCOPE_DESCRIPTIONS[scope] ?? scope)}</strong><br><span class="text-body-secondary small">${esc(scope)}</span></span></label>`).join('')}
+${opts.availableTokenScopes.map(scope => `<label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="scope" value="${esc(scope)}"${scope === SCOPES.read ? ' checked disabled' : ''}><span><strong>${esc(SCOPE_DESCRIPTIONS[scope] ?? scope)}</strong><br><span class="text-body-secondary small">${esc(scope)}</span></span></label>`).join('')}
 <input type="hidden" name="scope" value="mail:read">
 </fieldset>
 <p class="text-body-secondary small">Sending requires SMTP and organize-send or full mailbox access. Existing tokens keep their original permissions.</p>
-<div class="d-flex flex-wrap gap-2 mt-3"><button type="submit">Create token</button></div></form></details></div>
+<div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" type="submit">Create token</button></div></form></details></div>
 <div class="card p-3 p-md-4 mb-3" id="applications"><h2>Connected applications</h2><div class="table-responsive">${grants}</div></div>
 <div class="card p-3 p-md-4 mb-3" id="security"><details><summary>Change account password</summary>
 <form method="post" action="/account/password"><input type="hidden" name="csrf" value="${csrf}">
 <label>Current password</label><input class="form-control" type="password" name="current" autocomplete="current-password" required>
 <label>New password (min. 10 characters)</label><input class="form-control" type="password" name="password" autocomplete="new-password" minlength="10" required>
-<div class="d-flex flex-wrap gap-2 mt-3"><button type="submit">Change password</button></div></form></details></div>`,
+<div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" type="submit">Change password</button></div></form></details></div>`,
   );
 }
 
@@ -279,20 +279,20 @@ export function adminUsersPage(opts: PageOptions, users: User[]): string {
 export function adminUserPage(opts: PageOptions & { managedTokens?: Array<{ id: number; name: string; scopes: string; expires_at: number | null; revoked_at: number | null }>; availableTokenScopes?: string[] }, target?: User): string {
   const action = target ? `/admin/users/${target.id}` : '/admin/users/new';
   const csrf = `<input type="hidden" name="csrf" value="${esc(opts.csrf)}">`;
-  const password = `<label>New password <input name="password" type="password" autocomplete="new-password" required></label>
-    <label>Confirm password <input name="password2" type="password" autocomplete="new-password" required></label>`;
+  const password = `<label>New password <input class="form-control" name="password" type="password" autocomplete="new-password" required></label>
+    <label>Confirm password <input class="form-control" name="password2" type="password" autocomplete="new-password" required></label>`;
 
   return page(opts, `<p><a href="/admin/users">Back to users</a></p>
     <section class="card p-3 p-md-4 mb-3">
       <h1>${esc(opts.title)}</h1>
       <form method="post" action="${action}">${csrf}
-        <label>Username <input name="username" type="text" value="${esc(target?.username)}" maxlength="100" required></label>
+        <label>Username <input class="form-control" name="username" type="text" value="${esc(target?.username)}" maxlength="100" required></label>
         <label>Role <select class="form-select" name="role">
           <option value="USER">User</option>
           <option value="ADMIN"${target?.role === 'ADMIN' ? ' selected' : ''}>Administrator</option>
         </select></label>
         ${target ? '' : password}
-        <div class="d-flex flex-wrap gap-2 mt-3"><button name="action" value="edit">${target ? 'Save changes' : 'Create user'}</button></div>
+        <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" name="action" value="edit">${target ? 'Save changes' : 'Create user'}</button></div>
       </form>
     </section>
     ${target ? `<section class="card p-3 p-md-4 mb-3" id="managed-tokens">
@@ -305,14 +305,14 @@ export function adminUserPage(opts: PageOptions & { managedTokens?: Array<{ id: 
       ${target.active ? `<form method="post" action="/admin/users/${target.id}/api-tokens">${csrf}
       <label>Token name<input class="form-control" type="text" name="name" maxlength="100" required placeholder="MCP integration"></label>
       <label>Expiration<select class="form-select" name="duration" required><option value="30d">30 days</option><option value="90d">90 days</option><option value="365d" selected>1 year</option><option value="never">Never</option></select></label>
-      <fieldset><legend>Permissions</legend>${(opts.availableTokenScopes ?? []).map(scope => `<label class="form-check d-flex align-items-start gap-2"><input type="checkbox" name="scope" value="${esc(scope)}" ${scope === SCOPES.read ? 'checked disabled' : ''}><span>${esc(SCOPE_DESCRIPTIONS[scope] ?? scope)}</span></label>`).join('')}<input type="hidden" name="scope" value="mail:read"></fieldset>
-      <button type="submit">Create token for ${esc(target.username)}</button></form>` : ''}
+      <fieldset><legend>Permissions</legend>${(opts.availableTokenScopes ?? []).map(scope => `<label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="scope" value="${esc(scope)}" ${scope === SCOPES.read ? 'checked disabled' : ''}><span>${esc(SCOPE_DESCRIPTIONS[scope] ?? scope)}</span></label>`).join('')}<input type="hidden" name="scope" value="mail:read"></fieldset>
+      <button class="btn btn-primary" type="submit">Create token for ${esc(target.username)}</button></form>` : ''}
     </section>
     <section class="card p-3 p-md-4 mb-3">
       <h2>Reset password</h2>
       <p>Resetting the password revokes existing sessions, OAuth authorizations and API tokens.</p>
       <form method="post" action="${action}">${csrf}${password}
-        <div class="d-flex flex-wrap gap-2 mt-3"><button name="action" value="reset">Reset password</button></div>
+        <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" name="action" value="reset">Reset password</button></div>
       </form>
     </section>
     <section class="card p-3 p-md-4 mb-3">
@@ -326,7 +326,7 @@ export function adminUserPage(opts: PageOptions & { managedTokens?: Array<{ id: 
       <h2>Delete user</h2>
       <p>Delete sign-in access and retain the stored mailboxes and their credentials.</p>
       <form method="post" action="${action}">${csrf}
-        <label class="form-check d-flex align-items-start gap-2"><input type="checkbox" name="confirm" value="1" required> Confirm deletion of ${esc(target.username)}</label>
+        <label class="form-check d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="confirm" value="1" required> Confirm deletion of ${esc(target.username)}</label>
         <button class="btn btn-outline-danger" name="action" value="delete">Delete user</button>
       </form>
     </section>` : ''}`);
