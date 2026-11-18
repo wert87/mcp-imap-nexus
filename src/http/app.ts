@@ -162,7 +162,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
   app.delete('/mcp', mcpCors, methodNotAllowed);
 
   if (config.downloadLinks) app.use(downloadRouter({ config, store, poolFor }));
-  app.use(webRouter({ store, config, onUserChanged: dropPool }));
+  app.use(webRouter({ store, config, onUserChanged: dropPool, scheduledQueue }));
 
   return {
     app,
