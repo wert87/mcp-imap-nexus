@@ -14,10 +14,11 @@ export interface ScheduledEmail {
   createdAt: number;
   updatedAt: number;
   messageId: string;
+  originTokenId: number | null;
 }
-type Row = { id: string; user_id: number; account: string; send_at: number; status: ScheduledStatus; attempts: number; last_error: string | null; created_at: number; updated_at: number; message_id: string; payload: string; lease_until: number | null };
+type Row = { id: string; user_id: number; account: string; send_at: number; status: ScheduledStatus; attempts: number; last_error: string | null; created_at: number; updated_at: number; message_id: string; origin_token_id: number | null; idempotency_key: string | null; payload: string; lease_until: number | null };
 const now = () => Math.floor(Date.now() / 1000);
-const map = (r: Row): ScheduledEmail => ({ id: r.id, userId: r.user_id, account: r.account, sendAt: r.send_at, status: r.status, attempts: r.attempts, lastError: r.last_error, createdAt: r.created_at, updatedAt: r.updated_at, messageId: r.message_id });
+const map = (r: Row): ScheduledEmail => ({ id: r.id, userId: r.user_id, account: r.account, sendAt: r.send_at, status: r.status, attempts: r.attempts, lastError: r.last_error, createdAt: r.created_at, updatedAt: r.updated_at, messageId: r.message_id, originTokenId: r.origin_token_id });
 
 /** Durable encrypted queue. A claimed job is never automatically retried after an uncertain SMTP result. */
 export class ScheduledMailQueue {
@@ -41,16 +42,25 @@ export class ScheduledMailQueue {
     );
     CREATE INDEX IF NOT EXISTS scheduled_mail_due ON scheduled_mail(status,send_at);
     CREATE INDEX IF NOT EXISTS scheduled_mail_user ON scheduled_mail(user_id,created_at);`);
+    const columns = db.prepare('PRAGMA table_info(scheduled_mail)').all() as Array<{name:string}>;
+    if (!columns.some(c=>c.name==='origin_token_id')) db.exec('ALTER TABLE scheduled_mail ADD COLUMN origin_token_id INTEGER');
+    if (!columns.some(c=>c.name==='idempotency_key')) db.exec('ALTER TABLE scheduled_mail ADD COLUMN idempotency_key TEXT');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS scheduled_mail_idempotency ON scheduled_mail(user_id,idempotency_key) WHERE idempotency_key IS NOT NULL');
   }
-  schedule(userId: number, account: string, sendAt: number, payload: unknown): ScheduledEmail {
+  schedule(userId: number, account: string, sendAt: number, payload: unknown, originTokenId: number | null = null, idempotencyKey?: string): ScheduledEmail {
     if (!Number.isSafeInteger(userId) || userId < 1) throw new Error('Invalid user');
     if (!account.trim()) throw new Error('Account required');
     if (!Number.isSafeInteger(sendAt) || sendAt <= now() || sendAt > now() + 366 * 86400) throw new Error('send_at must be in the future, within one year');
+    if (idempotencyKey && (idempotencyKey.length > 128 || idempotencyKey.length < 8)) throw new Error('idempotency_key must contain 8–128 characters');
+    if (idempotencyKey) {
+      const previous = this.db.prepare('SELECT id FROM scheduled_mail WHERE user_id=? AND idempotency_key=?').get(userId,idempotencyKey) as {id:string}|undefined;
+      if (previous) return this.get(userId,previous.id)!;
+    }
     const id = randomUUID(), created = now();
     const messageId = `<${id}@scheduled.mcp-imap>`;
     const encrypted = this.box.encrypt(JSON.stringify(payload), `scheduled-mail:${id}:${userId}`);
-    this.db.prepare(`INSERT INTO scheduled_mail(id,user_id,account,send_at,status,payload,message_id,created_at,updated_at)
-      VALUES(?,?,?,?,'scheduled',?,?,?,?)`).run(id,userId,account,sendAt,encrypted,messageId,created,created);
+    this.db.prepare(`INSERT INTO scheduled_mail(id,user_id,account,send_at,status,payload,message_id,created_at,updated_at,origin_token_id,idempotency_key)
+      VALUES(?,?,?,?,'scheduled',?,?,?,?,?,?)`).run(id,userId,account,sendAt,encrypted,messageId,created,created,originTokenId,idempotencyKey??null);
     return this.get(userId,id)!;
   }
   get(userId: number,id: string): ScheduledEmail | undefined {
@@ -80,6 +90,9 @@ export class ScheduledMailQueue {
     if(status==='retry_wait' && (!retryAt || retryAt<=now())) throw new Error('Future retryAt required');
     this.db.prepare(`UPDATE scheduled_mail SET status=?,last_error=?,send_at=CASE WHEN ?='retry_wait' THEN ? ELSE send_at END,
       lease_until=NULL,updated_at=? WHERE id=? AND status='sending'`).run(status,error?.slice(0,1000)??null,status,retryAt??null,now(),id);
+  }
+  counts(userId:number):Array<{status:ScheduledStatus;total:number}> {
+    return this.db.prepare('SELECT status,COUNT(*) AS total FROM scheduled_mail WHERE user_id=? GROUP BY status').all(userId) as Array<{status:ScheduledStatus;total:number}>;
   }
   /** After a crash the SMTP outcome is unknown: do not automatically resend. */
   recoverUncertain():number {
