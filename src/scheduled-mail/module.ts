@@ -18,7 +18,7 @@ const scheduleSchema = {
   idempotency_key:z.string().min(8).max(128).optional(),
   send_at:z.string().datetime({offset:true}).describe('ISO 8601 with explicit timezone, e.g. 2026-11-19T10:30:00+01:00'),
 };
-type Email = {to?:string|string[];cc?:string|string[];bcc?:string|string[];subject?:string;text?:string;html?:string;attachments?:{filename:string;content?:string;content_base64?:string;content_type?:string}[];reply_to_message?:unknown;attach_from_messages?:unknown;save_to_sent?:boolean};
+type Email = {reply_context?:{messageId?:string;references?:string;mailbox:string;uid:number};to?:string|string[];cc?:string|string[];bcc?:string|string[];subject?:string;text?:string;html?:string;attachments?:{filename:string;content?:string;content_base64?:string;content_type?:string}[];reply_to_message?:unknown;attach_from_messages?:unknown;save_to_sent?:boolean};
 const result=(data:unknown)=>({content:[{type:'text' as const,text:JSON.stringify(data)}],structuredContent:data as Record<string,unknown>});
 function accountFor(store:Store,userId:number,name:string){
   const user=store.getUser(userId);
@@ -34,12 +34,28 @@ export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQ
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},
   },async args=>{
     accountFor(store,userId,args.account);
-    if(args.reply_to_message || args.attach_from_messages) throw new Error('Scheduling replies and references to existing attachments is not yet supported.');
-    if(!args.to && !args.cc && !args.bcc) throw new Error('Recipient required');
+    if(args.attach_from_messages?.length) throw new Error('Existing-message attachments are not yet supported in scheduled mail.');
+    let payload:Record<string,unknown>={...args};
+    if(args.reply_to_message){
+      const account=accountFor(store,userId,args.account);
+      const imap=new ImapFlow({host:account.imap.host,port:account.imap.port,secure:account.imap.secure,auth:{user:account.imap.user,pass:account.imap.password},tls:{rejectUnauthorized:account.imap.tlsRejectUnauthorized},logger:false});
+      try{
+        await imap.connect();
+        const lock=await imap.getMailboxLock(args.reply_to_message.mailbox,{readOnly:true});
+        try{
+          const msg=await imap.fetchOne(String(args.reply_to_message.uid),{uid:true,envelope:true,headers:['references']},{uid:true});
+          if(!msg)throw new Error('Reply source message not found');
+          const env=msg.envelope;
+          const replyTo=formatAddresses(env?.replyTo?.length?env.replyTo:env?.from);
+          payload={...payload,to:args.to??replyTo,subject:args.subject??(env?.subject?.match(/^Re:/i)?env.subject:`Re: ${env?.subject??''}`),reply_context:{messageId:env?.messageId,references:parseHeaders(msg.headers)['references']?.join(' '),mailbox:args.reply_to_message.mailbox,uid:args.reply_to_message.uid}};
+        }finally{lock.release();}
+      }finally{await imap.logout().catch(()=>undefined);}
+    }
+    if(!payload.to && !args.cc && !args.bcc) throw new Error('Recipient required');
     if(!args.text && !args.html) throw new Error('Message body required');
     const timestamp=Date.parse(args.send_at);
     if(!Number.isFinite(timestamp)) throw new Error('Invalid send_at');
-    const job=queue.schedule(userId,args.account,Math.floor(timestamp/1000),args,originTokenId,args.idempotency_key,originGrantId);
+    const job=queue.schedule(userId,args.account,Math.floor(timestamp/1000),payload,originTokenId,args.idempotency_key,originGrantId);
     return result({id:job.id,status:job.status,send_at:args.send_at});
   });
   server.registerTool('list_scheduled',{
@@ -73,7 +89,7 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
       if (!grant || !grant.scopes.includes('mail:send') || !grant.scopes.includes('mail:schedule')) throw new Error('Originating OAuth grant no longer authorized');
     }
     const data=payload as Email;
-    if(data.reply_to_message || data.attach_from_messages) throw new Error('Unsupported queued references');
+    if(data.attach_from_messages) throw new Error('Unsupported queued references');
     const attachments=(data.attachments??[]).map(a=>{
       if(a.content===undefined && a.content_base64===undefined)throw new Error('Attachment content missing');
       return {filename:a.filename,content:a.content_base64!==undefined?Buffer.from(a.content_base64,'base64'):a.content,contentType:a.content_type};
@@ -82,6 +98,8 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
       from:account.smtp!.from??account.imap.user,to:data.to,cc:data.cc,bcc:data.bcc,
       subject:data.subject??'',text:data.text,html:data.html,messageId:job.messageId,date:new Date(job.createdAt*1000),
       attachments,
+      inReplyTo:data.reply_context?.messageId,
+      references:[data.reply_context?.references,data.reply_context?.messageId].filter(Boolean).join(' ') || undefined,
     }).compile().build();
     const transport=nodemailer.createTransport({
       host:account.smtp!.host,port:account.smtp!.port,secure:account.smtp!.secure,
