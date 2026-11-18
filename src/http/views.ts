@@ -23,7 +23,7 @@ export function page(opts: PageOptions, body: string): string {
   const nav = opts.user
     ? `<nav class="d-flex flex-wrap align-items-center gap-2" aria-label="Account navigation">
        <a class="btn btn-outline-secondary" href="/account">Dashboard</a>
-       ${opts.user.role === 'ADMIN' ? '<a class="btn btn-outline-secondary" href="/admin/users">Users</a>' : ''}
+       ${opts.user.role === 'ADMIN' ? '<a class="btn btn-outline-secondary" href="/admin/users">Users</a><a class="btn btn-outline-secondary" href="/admin/scheduled-mail">Mail queue admin</a>' : ''}
        <span class="text-body-secondary small text-break" title="${esc(opts.user.username)}">${esc(opts.user.username)}</span>
        <form method="post" action="/logout" class="d-inline"><input type="hidden" name="csrf" value="${esc(opts.csrf)}">
        <button class="btn btn-outline-secondary" type="submit">Log out</button></form></nav>`
