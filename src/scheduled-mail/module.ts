@@ -118,20 +118,27 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
       await transport.sendMail({raw,envelope});
       // SMTP acceptance is final even if the optional IMAP Sent copy fails.
       queue.complete(job.id,'sent');
-      if (data.save_to_sent ?? account.smtp!.saveToSent) {
-        const imap = new (await import('imapflow')).ImapFlow({
+      if ((data.save_to_sent ?? account.smtp!.saveToSent) || data.reply_context) {
+        const imap = new ImapFlow({
           host:account.imap.host,port:account.imap.port,secure:account.imap.secure,
           auth:{user:account.imap.user,pass:account.imap.password},
           tls:{rejectUnauthorized:account.imap.tlsRejectUnauthorized},logger:false,
         });
         try {
           await imap.connect();
-          const folders=await imap.list();
-          const sent=folders.find(f=>f.specialUse==='\\Sent');
-          if (!sent) throw new Error('Sent folder not found');
-          await imap.append(sent.path,raw,['\\Seen']);
+          if(data.save_to_sent ?? account.smtp!.saveToSent) {
+            const folders=await imap.list();
+            const sent=folders.find(f=>f.specialUse==='\\Sent');
+            if (!sent) throw new Error('Sent folder not found');
+            await imap.append(sent.path,raw,['\\Seen']);
+          }
+          if(data.reply_context) {
+            const lock=await imap.getMailboxLock(data.reply_context.mailbox);
+            try { await imap.messageFlagsAdd(String(data.reply_context.uid),['\\Answered'],{uid:true}); }
+            finally { lock.release(); }
+          }
         } catch (error) {
-          process.stderr.write(`[mcp-imap] scheduled mail ${job.id}: SMTP accepted; Sent copy failed: ${String(error)}\\n`);
+          process.stderr.write(`[mcp-imap] scheduled mail ${job.id}: SMTP accepted; IMAP post-send update failed: ${String(error)}\\n`);
         } finally { await imap.logout().catch(()=>undefined); }
       }
     }catch(error){
