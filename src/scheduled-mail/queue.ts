@@ -79,6 +79,12 @@ export class ScheduledMailQueue {
       : this.db.prepare('SELECT * FROM scheduled_mail WHERE user_id=? ORDER BY send_at DESC LIMIT ?').all(userId,safeLimit);
     return (rows as Row[]).map(map);
   }
+  listAll(limit=200):ScheduledEmail[] {
+    return (this.db.prepare('SELECT * FROM scheduled_mail ORDER BY created_at DESC LIMIT ?').all(Math.max(1,Math.min(200,Math.floor(limit)))) as Row[]).map(map);
+  }
+  countsAll():Array<{status:ScheduledStatus;total:number}> {
+    return this.db.prepare('SELECT status,COUNT(*) AS total FROM scheduled_mail GROUP BY status').all() as Array<{status:ScheduledStatus;total:number}>;
+  }
   cancel(userId: number,id: string): boolean {
     const changed=this.db.prepare(`UPDATE scheduled_mail SET status='cancelled',updated_at=?
       WHERE id=? AND user_id=? AND status IN ('scheduled','retry_wait')`).run(now(),id,userId).changes===1;
