@@ -214,6 +214,15 @@ export function accountPage(
     token.revoked_at ? 'Revoked' : token.expires_at !== null && token.expires_at <= Date.now() / 1000 ? 'Expired' : 'Active';
   const statusBadge = (state: string): string =>
     `<span class="badge ${state === 'Active' ? 'text-bg-success' : state === 'Expired' ? 'text-bg-warning' : 'text-bg-secondary'}">${esc(state)}</span>`;
+  const recentActivity = (lastUsed: number | null, state: string): string => {
+    if (state !== 'Active') return '<span class="badge text-bg-secondary">Not available</span>';
+    if (lastUsed === null) return '<span class="badge text-bg-light border text-dark">No recorded activity</span>';
+    const age = Date.now() / 1000 - lastUsed;
+    const recent = age >= 0 && age <= 5 * 60;
+    return recent
+      ? `<span class="badge text-bg-success">Active in last 5 min</span>`
+      : `<span class="badge text-bg-secondary">No recent activity</span>`;
+  };
 
   const integrations = [
     ...opts.apiTokens.map(t => ({
@@ -229,20 +238,21 @@ export function accountPage(
   ].sort((a, b) => b.created - a.created);
   const integrationsTable = integrations.length
     ? `<div class="table-responsive"><table class="table table-striped table-hover align-middle">
-      <thead><tr><th>Integration</th><th>Authentication</th><th>Permissions</th><th>Status</th><th>Last use</th><th>Expires</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Integration</th><th>Authentication</th><th>Permissions</th><th>Status</th><th>Recent activity</th><th>Last use</th><th>Expires</th><th>Actions</th></tr></thead>
       <tbody>${integrations.map(item => `<tr><td><strong>${esc(item.name)}</strong></td>
       <td><span class="badge text-bg-light border">${esc(item.type)}</span></td>
       <td>${item.scopes.map(scope => `<code class="me-1">${esc(scope)}</code>`).join('')}</td>
-      <td>${statusBadge(item.status)}</td><td>${esc(timestamp(item.lastUsed))}</td>
+      <td>${statusBadge(item.status)}</td><td>${recentActivity(item.lastUsed, item.status)}</td><td>${esc(timestamp(item.lastUsed))}</td>
       <td>${item.expires === null ? 'Not specified' : esc(new Date(item.expires * 1000).toISOString().slice(0, 10))}</td>
       <td>${item.action}</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="text-body-secondary">No MCP integrations configured yet.</p>';
 
   const apiTokens = opts.apiTokens.length
-    ? `<table class="table table-striped table-hover align-middle"><thead><tr><th>Name</th><th>Expires</th><th>Status</th><th>Last use</th><th>Actions</th></tr></thead><tbody>${opts.apiTokens.map(t =>
+    ? `<table class="table table-striped table-hover align-middle"><thead><tr><th>Name</th><th>Expires</th><th>Status</th><th>Recent activity</th><th>Last use</th><th>Actions</th></tr></thead><tbody>${opts.apiTokens.map(t =>
       `<tr><td data-label="Token"><strong>${esc(t.name)}</strong><br><span class="text-body-secondary small">${esc(t.scopes)}</span></td>
       <td data-label="Expires">${t.expires_at === null ? 'Never' : esc(new Date(t.expires_at * 1000).toISOString().slice(0, 10))}</td>
       <td data-label="Status">${statusBadge(tokenState(t))}</td>
+      <td data-label="Recent activity">${recentActivity(t.last_used_at, tokenState(t))}</td>
       <td data-label="Last use">${esc(timestamp(t.last_used_at))}</td><td data-label="Actions">${t.revoked_at ? '' : `<form method="post" action="/account/api-tokens/${t.id}/revoke">
       <input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger" type="submit">Revoke</button></form>`}</td></tr>`
     ).join('')}</tbody></table>`
@@ -262,7 +272,7 @@ export function accountPage(
 app can never do more than both allow. To change an app’s permissions, revoke it below and connect it again.</p></div>
 <div class="card p-3 p-md-4 mb-3" id="mailboxes"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h2>Mail accounts</h2><a class="btn btn-outline-secondary" href="#add-mailbox">+ Add mailbox</a></div><div class="table-responsive">${accounts}</div></div>
 <div class="card p-3 p-md-4 mb-3" id="add-mailbox"><details><summary>+ Configure a new mailbox</summary><p class="text-body-secondary small">First enter the IMAP settings. SMTP is optional and required only to send email.</p>${accountForm(opts.csrf)}</details></div>
-<div class="card p-3 p-md-4 mb-3" id="integrations"><h2>MCP integrations</h2><p class="text-body-secondary small">Bearer tokens and OAuth authorizations in one place. Active means the credential is valid, not that a client is currently connected. Last use is based on server-recorded authentication or OAuth refresh activity.</p>${integrationsTable}</div>
+<div class="card p-3 p-md-4 mb-3" id="integrations"><h2>MCP integrations</h2><p class="text-body-secondary small">Bearer tokens and OAuth authorizations in one place. Active means the credential is valid, not that a client is currently connected. Recent activity indicates recorded activity in the last 5 minutes, not a persistent online connection. Bearer token use is recorded on successful authentication; OAuth last use reflects refresh activity.</p>${integrationsTable}</div>
 <div class="card p-3 p-md-4 mb-3" id="tokens"><h2>Personal API tokens</h2>
 <p class="text-body-secondary small">Use these Bearer tokens for MCP clients that cannot perform OAuth login. Tokens are limited to your own mailboxes, selected permissions and mailbox access levels. The token value is displayed once after creation.</p>
 <div class="table-responsive">${apiTokens}</div>
