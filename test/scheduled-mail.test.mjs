@@ -67,3 +67,21 @@ test('job history records scheduled, claimed and final delivery state', () => {
   assert.deepEqual(queue.history(2,job.id),[]);
   db.close();
 });
+
+test('administrator pause is durable, blocks new jobs and preserves existing jobs', () => {
+  const db=new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY); INSERT INTO users(id) VALUES(1)');
+  const secret='test-secret-at-least-32-characters-long';
+  const queue=new ScheduledMailQueue(db,secret);
+  const job=queue.schedule(1,'default',Math.floor(Date.now()/1000)+60,{subject:'Preserve'});
+  queue.setEnabled(false);
+  assert.equal(queue.isEnabled(),false);
+  assert.throws(()=>queue.schedule(1,'default',Math.floor(Date.now()/1000)+120,{subject:'Blocked'}),/paused/);
+  assert.equal(queue.get(1,job.id)?.status,'scheduled');
+  assert.equal(queue.claim(),undefined);
+  assert.equal(new ScheduledMailQueue(db,secret).isEnabled(),false);
+  queue.setEnabled(true);
+  assert.equal(queue.isEnabled(),true);
+  assert.equal(queue.get(1,job.id)?.status,'scheduled');
+  db.close();
+});
