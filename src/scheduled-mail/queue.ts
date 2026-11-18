@@ -43,6 +43,10 @@ export class ScheduledMailQueue {
     );
     CREATE INDEX IF NOT EXISTS scheduled_mail_due ON scheduled_mail(status,send_at);
     CREATE INDEX IF NOT EXISTS scheduled_mail_user ON scheduled_mail(user_id,created_at);`);
+    db.exec(`CREATE TABLE IF NOT EXISTS scheduled_mail_events (
+      id INTEGER PRIMARY KEY, job_id TEXT NOT NULL REFERENCES scheduled_mail(id) ON DELETE CASCADE,
+      event TEXT NOT NULL, detail TEXT, created_at INTEGER NOT NULL
+    ); CREATE INDEX IF NOT EXISTS scheduled_mail_events_job ON scheduled_mail_events(job_id,created_at);`);
     const columns = db.prepare('PRAGMA table_info(scheduled_mail)').all() as Array<{name:string}>;
     if (!columns.some(c=>c.name==='origin_token_id')) db.exec('ALTER TABLE scheduled_mail ADD COLUMN origin_token_id INTEGER');
     if (!columns.some(c=>c.name==='origin_grant_id')) db.exec('ALTER TABLE scheduled_mail ADD COLUMN origin_grant_id INTEGER');
