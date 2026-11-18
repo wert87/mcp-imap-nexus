@@ -388,8 +388,28 @@ export function scheduledMailPage(opts: PageOptions & {
     <td class="text-break">${esc(j.lastError??'')}</td>
     <td>${!opts.admin && ['scheduled','retry_wait'].includes(j.status)?`<form method="post" action="/scheduled-mail/${encodeURIComponent(j.id)}/cancel"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger btn-sm" type="submit">Cancel</button></form>`:''}</td>
   </tr>`).join('');
+  const mailboxOptions=(opts.mailboxes??[]).map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
+  const form=opts.admin ? `<section class="card p-3 mb-4"><h2 class="h5">Module settings</h2><p class="text-body-secondary">The Docker environment variable is the master switch. Pausing here preserves existing jobs and prevents new jobs from being scheduled. Jobs already sending may finish.</p>
+  <form method="post" action="/admin/scheduled-mail/settings"><input type="hidden" name="csrf" value="${csrf}">
+  <input type="hidden" name="enabled" value="${opts.paused?'true':'false'}">
+  <button type="submit" class="btn ${opts.paused?'btn-success':'btn-outline-danger'}" ${!opts.enabled?'disabled':''}>${opts.paused?'Resume scheduled mail':'Pause scheduled mail'}</button></form></section>`
+  : opts.enabled && !opts.paused && mailboxOptions ? `<section class="card p-3 mb-4"><h2 class="h5">Schedule an email</h2>
+  <form method="post" action="/scheduled-mail/new" class="row g-3">
+  <input type="hidden" name="csrf" value="${csrf}">
+  <div class="col-md-6"><label class="form-label" for="schedule-account">From mailbox</label><select required class="form-select" id="schedule-account" name="account">${mailboxOptions}</select></div>
+  <div class="col-md-6"><label class="form-label" for="schedule-at">Send at (ISO 8601 with timezone)</label><input required class="form-control" id="schedule-at" name="send_at" placeholder="2026-11-19T10:30:00+01:00" pattern=".{20,40}" maxlength="40"><div class="form-text">Include an explicit timezone offset, e.g. +01:00.</div></div>
+  <div class="col-12"><label class="form-label" for="schedule-to">To</label><input required class="form-control" id="schedule-to" name="to" type="text" maxlength="2000" placeholder="person@example.com"></div>
+  <div class="col-md-6"><label class="form-label" for="schedule-cc">Cc (optional)</label><input class="form-control" id="schedule-cc" name="cc" maxlength="2000"></div>
+  <div class="col-md-6"><label class="form-label" for="schedule-bcc">Bcc (optional)</label><input class="form-control" id="schedule-bcc" name="bcc" maxlength="2000"></div>
+  <div class="col-12"><label class="form-label" for="schedule-subject">Subject</label><input required class="form-control" id="schedule-subject" name="subject" maxlength="500"></div>
+  <div class="col-12"><label class="form-label" for="schedule-text">Message (plain text)</label><textarea required class="form-control" id="schedule-text" name="text" rows="7" maxlength="40000"></textarea></div>
+  <div class="col-12"><button type="submit" class="btn btn-primary">Schedule email</button></div></form></section>`
+  : opts.admin?'':`<div class="alert alert-secondary">Scheduling is unavailable or no send-enabled mailbox is configured.</div>`;
   return page(opts,`<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3 mb-0">Scheduled Mail</h1><span class="badge ${opts.enabled?'text-bg-success':'text-bg-secondary'}">${opts.enabled?'Enabled':'Disabled'}</span></div>
-    <p class="text-body-secondary">Queue status for your account. Delivery is handled by the server even if your computer disconnects.</p>
+    <p class="text-body-secondary">Queue status. Delivery is handled by the server even if your computer disconnects.</p>
+    ${opts.paused?'<div class="alert alert-warning">Scheduled Mail is paused. Existing queued messages are retained.</div>':''}
+    ${opts.notice?`<div class="alert alert-success">${esc(opts.notice)}</div>`:''}
+    ${form}
     <div class="row g-3 mb-4">${cards}</div>
     <div class="table-responsive"><table class="table table-striped table-hover align-middle"><thead><tr><th>Job</th>${opts.admin?'<th>User ID</th>':''}<th>Mailbox</th><th>Send at</th><th>Status</th><th>Attempts</th><th>Last error</th><th>Action</th></tr></thead><tbody>${rows||'<tr><td colspan="${opts.admin?8:7}">No scheduled messages</td></tr>'}</tbody></table></div>`);
 }
