@@ -476,7 +476,7 @@ export function webRouter({ store, config, onUserChanged, scheduledQueue }: WebO
     const subject=str(req.body?.subject).trim(),text=str(req.body?.text);
     if(!subject || subject.length>500 || !text.trim() || text.length>40000)throw new Error('Invalid subject or message');
     const dateString=str(req.body?.send_at);
-    if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(dateString))throw new Error('Send time must be ISO 8601 with timezone');
+    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})$/.test(dateString))throw new Error('Send time must be ISO 8601 with timezone');
     const ms=Date.parse(dateString);
     if(!Number.isFinite(ms))throw new Error('Invalid send time');
     scheduledQueue.schedule(user.id,account,Math.floor(ms/1000),{account,to,cc,bcc,subject,text,save_to_sent:true});
