@@ -65,6 +65,7 @@ export class ScheduledMailQueue {
     const encrypted = this.box.encrypt(JSON.stringify(payload), `scheduled-mail:${id}:${userId}`);
     this.db.prepare(`INSERT INTO scheduled_mail(id,user_id,account,send_at,status,payload,message_id,created_at,updated_at,origin_token_id,idempotency_key,origin_grant_id)
       VALUES(?,?,?,?,'scheduled',?,?,?,?,?,?,?)`).run(id,userId,account,sendAt,encrypted,messageId,created,created,originTokenId,idempotencyKey??null,originGrantId);
+    this.event(id,'scheduled');
     return this.get(userId,id)!;
   }
   get(userId: number,id: string): ScheduledEmail | undefined {
@@ -79,8 +80,10 @@ export class ScheduledMailQueue {
     return (rows as Row[]).map(map);
   }
   cancel(userId: number,id: string): boolean {
-    return this.db.prepare(`UPDATE scheduled_mail SET status='cancelled',updated_at=?
+    const changed=this.db.prepare(`UPDATE scheduled_mail SET status='cancelled',updated_at=?
       WHERE id=? AND user_id=? AND status IN ('scheduled','retry_wait')`).run(now(),id,userId).changes===1;
+    if(changed)this.event(id,'cancelled');
+    return changed;
   }
   claim(): { job: ScheduledEmail; payload: unknown } | undefined {
     // SQLite UPDATE RETURNING atomically claims one due job, even across processes.
@@ -88,12 +91,20 @@ export class ScheduledMailQueue {
       WHERE id=(SELECT id FROM scheduled_mail WHERE status IN ('scheduled','retry_wait') AND send_at<=? ORDER BY send_at,id LIMIT 1)
       RETURNING *`).get(now()+120,now(),now()) as Row | undefined;
     if(!row) return undefined;
+    this.event(row.id,'sending',`attempt ${row.attempts}`);
     return {job:map(row),payload:JSON.parse(this.box.decrypt(row.payload,`scheduled-mail:${row.id}:${row.user_id}`)) as unknown};
   }
   complete(id:string,status:'sent'|'failed'|'retry_wait'|'delivery_unknown',error?:string,retryAt?:number):void {
     if(status==='retry_wait' && (!retryAt || retryAt<=now())) throw new Error('Future retryAt required');
     this.db.prepare(`UPDATE scheduled_mail SET status=?,last_error=?,send_at=CASE WHEN ?='retry_wait' THEN ? ELSE send_at END,
       lease_until=NULL,updated_at=? WHERE id=? AND status='sending'`).run(status,error?.slice(0,1000)??null,status,retryAt??null,now(),id);
+    this.event(id,status,error?.slice(0,1000));
+  }
+  private event(id:string,event:string,detail?:string):void {
+    this.db.prepare('INSERT INTO scheduled_mail_events(job_id,event,detail,created_at) VALUES(?,?,?,?)').run(id,event,detail??null,now());
+  }
+  history(userId:number,id:string):Array<{event:string;detail:string|null;created_at:number}> {
+    return this.db.prepare('SELECT e.event,e.detail,e.created_at FROM scheduled_mail_events e JOIN scheduled_mail j ON j.id=e.job_id WHERE j.user_id=? AND j.id=? ORDER BY e.id').all(userId,id) as Array<{event:string;detail:string|null;created_at:number}>;
   }
   counts(userId:number):Array<{status:ScheduledStatus;total:number}> {
     return this.db.prepare('SELECT status,COUNT(*) AS total FROM scheduled_mail WHERE user_id=? GROUP BY status').all(userId) as Array<{status:ScheduledStatus;total:number}>;
