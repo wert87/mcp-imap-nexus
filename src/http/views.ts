@@ -378,6 +378,9 @@ export function scheduledMailPage(opts: PageOptions & {
   counts: Array<{status:string;total:number}>;
   enabled: boolean;
   admin?:boolean;
+  mailboxes?:string[];
+  paused?:boolean;
+  notice?:string;
 }):string {
   const csrf=esc(opts.csrf);
   const cards=opts.counts.map(c=>`<div class="col-6 col-lg-3"><div class="card h-100 p-3"><div class="text-body-secondary small">${esc(c.status)}</div><div class="fs-4 fw-semibold">${c.total}</div></div></div>`).join('');
