@@ -29,7 +29,7 @@ This is an initial implementation, not feature-complete:
 - SMTP acceptance is tracked, but saving a copy to the IMAP Sent folder is not yet implemented.
 - Automatic retries for confirmed transient SMTP failures are not yet implemented; SMTP errors are conservatively marked `delivery_unknown`.
 - Revocation or expiry of an originating personal Bearer token blocks its queued jobs at delivery. OAuth grant revocation is not yet tracked per queued job.
-- There is no administration UI or per-user scheduling permission separate from `mail:send`.
+- Per-user queue dashboard is available; cross-user administrative operations are intentionally not exposed.
 - Idempotency keys are supported, but per-user quotas and rate limits are not yet implemented.
 
 Do not set `MCP_IMAP_SCHEDULED_MAIL_ENABLED=true` until these gaps are addressed and the CI test suite passes.
