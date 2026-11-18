@@ -27,7 +27,7 @@ function accountFor(store:Store,userId:number,name:string){
   if(!account || !account.smtp || !levelAllows(account.access,'send')) throw new Error('Mailbox unavailable or SMTP sending disabled');
   return account;
 }
-export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQueue,store:Store,userId:number,originTokenId:number|null=null):void {
+export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQueue,store:Store,userId:number,originTokenId:number|null=null,originGrantId:number|null=null):void {
   server.registerTool('schedule_email',{
     title:'Schedule email',description:'Queue an approved email for server-side SMTP delivery. Requires mail:send. The client may disconnect after scheduling.',
     inputSchema:scheduleSchema,
@@ -39,7 +39,7 @@ export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQ
     if(!args.text && !args.html) throw new Error('Message body required');
     const timestamp=Date.parse(args.send_at);
     if(!Number.isFinite(timestamp)) throw new Error('Invalid send_at');
-    const job=queue.schedule(userId,args.account,Math.floor(timestamp/1000),args,originTokenId,args.idempotency_key);
+    const job=queue.schedule(userId,args.account,Math.floor(timestamp/1000),args,originTokenId,args.idempotency_key,originGrantId);
     return result({id:job.id,status:job.status,send_at:args.send_at});
   });
   server.registerTool('list_scheduled',{
@@ -68,6 +68,10 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
       const token = store.listApiTokens(job.userId).find(t=>t.id===job.originTokenId);
       if (!token || token.revoked_at || (token.expires_at!==null && token.expires_at<=Date.now()/1000) || !token.scopes.split(' ').includes('mail:send')) throw new Error('Originating token no longer authorized');
     }
+    if (job.originGrantId !== null) {
+      const grant=store.listGrants(job.userId).find(g=>g.id===job.originGrantId);
+      if (!grant || !grant.scopes.includes('mail:send') || !grant.scopes.includes('mail:schedule')) throw new Error('Originating OAuth grant no longer authorized');
+    }
     const data=payload as Email;
     if(data.reply_to_message || data.attach_from_messages) throw new Error('Unsupported queued references');
     const attachments=(data.attachments??[]).map(a=>{
@@ -86,10 +90,35 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
     });
     try{
       await transport.sendMail({raw});
+      // SMTP acceptance is final even if the optional IMAP Sent copy fails.
       queue.complete(job.id,'sent');
+      if (data.save_to_sent ?? account.smtp!.saveToSent) {
+        const imap = new (await import('imapflow')).ImapFlow({
+          host:account.imap.host,port:account.imap.port,secure:account.imap.secure,
+          auth:{user:account.imap.user,pass:account.imap.password},
+          tls:{rejectUnauthorized:account.imap.tlsRejectUnauthorized},logger:false,
+        });
+        try {
+          await imap.connect();
+          const folders=await imap.list();
+          const sent=folders.find(f=>f.specialUse==='\\\\Sent' || f.specialUse==='\\Sent');
+          if (!sent) throw new Error('Sent folder not found');
+          await imap.append(sent.path,raw,['\\\\Seen']);
+        } catch (error) {
+          process.stderr.write(`[mcp-imap] scheduled mail ${job.id}: SMTP accepted; Sent copy failed: ${String(error)}\\n`);
+        } finally { await imap.logout().catch(()=>undefined); }
+      }
     }catch(error){
       // SMTP may have accepted DATA before a connection failure. Do not blindly retry.
-      queue.complete(job.id,'delivery_unknown',String(error));
+      const err=error as {code?:string;responseCode?:number;command?:string};
+      const beforeData = ['ECONNREFUSED','ENOTFOUND','ETIMEDOUT','EAUTH','ESOCKET'].includes(err.code??'') && err.command !== 'DATA';
+      const temporary = err.responseCode!==undefined && err.responseCode>=400 && err.responseCode<500;
+      const permanent = err.responseCode!==undefined && err.responseCode>=500;
+      if ((beforeData || temporary) && job.attempts<4) {
+        const delays=[60,300,900];
+        queue.complete(job.id,'retry_wait',String(error),Math.floor(Date.now()/1000)+delays[Math.min(job.attempts-1,2)]);
+      } else if (permanent || beforeData) queue.complete(job.id,'failed',String(error));
+      else queue.complete(job.id,'delivery_unknown',String(error));
     }finally{transport.close();}
   }catch(error){queue.complete(job.id,'failed',String(error));}
   return true;
