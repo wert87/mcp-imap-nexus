@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { rateLimit } from 'express-rate-limit';
 import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
-import { ACCESS_LEVELS, type AccessLevel } from '../config.js';
+import { ACCESS_LEVELS, levelAllows, type AccessLevel } from '../config.js';
 import type { HttpConfig } from './config.js';
 import type { ScheduledMailQueue } from '../scheduled-mail/queue.js';
 import { randomToken, safeEqual } from './crypto.js';
@@ -441,12 +441,46 @@ export function webRouter({ store, config, onUserChanged, scheduledQueue }: WebO
     if(user.role!=='ADMIN') return res.status(403).send('Forbidden');
     render(res,scheduledMailPage({title:'Scheduled Mail administration',user,csrf:csrfToken(req,res),
       jobs:scheduledQueue?.listAll()??[],counts:scheduledQueue?.countsAll()??[],
-      enabled:Boolean(scheduledQueue),admin:true}));
+      enabled:Boolean(scheduledQueue),paused:scheduledQueue ? !scheduledQueue.isEnabled() : false,admin:true}));
+  }));
+  router.post('/admin/scheduled-mail/settings',authed((req,res,user)=>{
+    if(user.role!=='ADMIN') return res.status(403).send('Forbidden');
+    if(!scheduledQueue) throw new Error('Scheduled Mail is disabled by server configuration');
+    const enabled=str(req.body?.enabled);
+    if(enabled!=='true' && enabled!=='false') throw new Error('Invalid module state');
+    scheduledQueue.setEnabled(enabled==='true');
+    res.redirect(303,'/admin/scheduled-mail');
   }));
   router.get('/scheduled-mail',authed((req,res,user)=>{
+    const mailboxes=store.accountConfigs(user.id).filter(a=>a.smtp && levelAllows(a.access,'send')).map(a=>a.name);
     render(res,scheduledMailPage({title:'Scheduled Mail',user,csrf:csrfToken(req,res),
       jobs:scheduledQueue?.list(user.id,undefined,100)??[],
-      counts:scheduledQueue?.counts(user.id)??[],enabled:Boolean(scheduledQueue)}));
+      counts:scheduledQueue?.counts(user.id)??[],enabled:Boolean(scheduledQueue),
+      paused:scheduledQueue ? !scheduledQueue.isEnabled() : false,mailboxes}));
+  }));
+  router.post('/scheduled-mail/new',authed((req,res,user)=>{
+    if(!scheduledQueue || !scheduledQueue.isEnabled()) throw new Error('Scheduled Mail is not enabled');
+    const account=str(req.body?.account);
+    if(!store.accountConfigs(user.id).some(a=>a.name===account && a.smtp && levelAllows(a.access,'send')))
+      throw new Error('Mailbox is not authorized for SMTP sending');
+    const parseRecipients=(field:string):string[]=>{
+      const value=str(req.body?.[field]).trim();
+      if(!value)return [];
+      const items=value.split(',').map(v=>v.trim());
+      if(items.length>50 || items.some(v=>! /^[^\\s@,<>]+@[^\\s@,<>]+\\.[^\\s@,<>]+$/.test(v)))
+        throw new Error('Invalid email address in '+field);
+      return items;
+    };
+    const to=parseRecipients('to'),cc=parseRecipients('cc'),bcc=parseRecipients('bcc');
+    if(!to.length)throw new Error('At least one To recipient is required');
+    const subject=str(req.body?.subject).trim(),text=str(req.body?.text);
+    if(!subject || subject.length>500 || !text.trim() || text.length>40000)throw new Error('Invalid subject or message');
+    const dateString=str(req.body?.send_at);
+    if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(dateString))throw new Error('Send time must be ISO 8601 with timezone');
+    const ms=Date.parse(dateString);
+    if(!Number.isFinite(ms))throw new Error('Invalid send time');
+    scheduledQueue.schedule(user.id,account,Math.floor(ms/1000),{account,to,cc,bcc,subject,text,save_to_sent:true});
+    res.redirect(303,'/scheduled-mail');
   }));
   router.post('/scheduled-mail/:id/cancel',authed((req,res,user)=>{
     if (!scheduledQueue) throw new Error('Scheduled Mail is disabled');
