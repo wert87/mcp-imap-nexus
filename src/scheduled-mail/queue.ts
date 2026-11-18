@@ -47,13 +47,22 @@ export class ScheduledMailQueue {
       id INTEGER PRIMARY KEY, job_id TEXT NOT NULL REFERENCES scheduled_mail(id) ON DELETE CASCADE,
       event TEXT NOT NULL, detail TEXT, created_at INTEGER NOT NULL
     ); CREATE INDEX IF NOT EXISTS scheduled_mail_events_job ON scheduled_mail_events(job_id,created_at);`);
+    db.exec("CREATE TABLE IF NOT EXISTS scheduled_mail_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     const columns = db.prepare('PRAGMA table_info(scheduled_mail)').all() as Array<{name:string}>;
     if (!columns.some(c=>c.name==='origin_token_id')) db.exec('ALTER TABLE scheduled_mail ADD COLUMN origin_token_id INTEGER');
     if (!columns.some(c=>c.name==='origin_grant_id')) db.exec('ALTER TABLE scheduled_mail ADD COLUMN origin_grant_id INTEGER');
     if (!columns.some(c=>c.name==='idempotency_key')) db.exec('ALTER TABLE scheduled_mail ADD COLUMN idempotency_key TEXT');
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS scheduled_mail_idempotency ON scheduled_mail(user_id,idempotency_key) WHERE idempotency_key IS NOT NULL');
   }
+  isEnabled():boolean {
+    const setting=this.db.prepare("SELECT value FROM scheduled_mail_settings WHERE key='enabled'").get() as {value:string}|undefined;
+    return setting?.value !== 'false';
+  }
+  setEnabled(enabled:boolean):void {
+    this.db.prepare("INSERT INTO scheduled_mail_settings(key,value) VALUES('enabled',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(enabled?'true':'false');
+  }
   schedule(userId: number, account: string, sendAt: number, payload: unknown, originTokenId: number | null = null, idempotencyKey?: string, originGrantId: number | null = null): ScheduledEmail {
+    if (!this.isEnabled()) throw new Error('Scheduled Mail is paused by administrator');
     if (!Number.isSafeInteger(userId) || userId < 1) throw new Error('Invalid user');
     if (!account.trim()) throw new Error('Account required');
     if (!Number.isSafeInteger(sendAt) || sendAt <= now() || sendAt > now() + 366 * 86400) throw new Error('send_at must be in the future, within one year');
@@ -96,6 +105,7 @@ export class ScheduledMailQueue {
     return changed;
   }
   claim(): { job: ScheduledEmail; payload: unknown } | undefined {
+    if (!this.isEnabled()) return undefined;
     // SQLite UPDATE RETURNING atomically claims one due job, even across processes.
     const row=this.db.prepare(`UPDATE scheduled_mail SET status='sending',attempts=attempts+1,lease_until=?,updated_at=?
       WHERE id=(SELECT id FROM scheduled_mail WHERE status IN ('scheduled','retry_wait') AND send_at<=? ORDER BY send_at,id LIMIT 1)
