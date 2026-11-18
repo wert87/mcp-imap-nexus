@@ -54,3 +54,16 @@ test('idempotency keys deduplicate jobs and quota limits active queue', () => {
   assert.doesNotThrow(()=>queue.schedule(1,'default',due,{subject:'one more'}));
   db.close();
 });
+
+test('job history records scheduled, claimed and final delivery state', () => {
+  const db=new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY); INSERT INTO users(id) VALUES(1),(2)');
+  const queue=new ScheduledMailQueue(db,'test-secret-at-least-32-characters-long');
+  const job=queue.schedule(1,'default',Math.floor(Date.now()/1000)+60,{subject:'History'});
+  db.prepare('UPDATE scheduled_mail SET send_at=? WHERE id=?').run(Math.floor(Date.now()/1000)-1,job.id);
+  assert.equal(queue.claim()?.job.id,job.id);
+  queue.complete(job.id,'sent');
+  assert.deepEqual(queue.history(1,job.id).map(e=>e.event),['scheduled','sending','sent']);
+  assert.deepEqual(queue.history(2,job.id),[]);
+  db.close();
+});
