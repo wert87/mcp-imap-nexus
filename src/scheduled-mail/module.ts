@@ -47,6 +47,11 @@ export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQ
     inputSchema:{status:z.enum(['scheduled','sending','retry_wait','sent','failed','cancelled','delivery_unknown']).optional(),limit:z.number().int().min(1).max(100).optional()},
     annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   },async args=>result({items:queue.list(userId,args.status as ScheduledStatus|undefined,args.limit)}));
+  server.registerTool('get_scheduled',{
+    title:'Get scheduled email',description:'Retrieve the delivery status and metadata of one of your queued emails.',
+    inputSchema:{id:z.string().uuid()},
+    annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  },async args=>result({item:queue.get(userId,args.id)??null}));
   server.registerTool('cancel_scheduled',{
     title:'Cancel scheduled email',description:'Cancel your own queued email if SMTP delivery has not begun.',
     inputSchema:{id:z.string().uuid()},
