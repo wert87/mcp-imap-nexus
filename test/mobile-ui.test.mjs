@@ -89,3 +89,29 @@ test('unified integrations distinguish Bearer tokens from OAuth and show recorde
   assert.match(html, /Last use/);
   assert.match(html, /2023-11-14 22:15 UTC/);
 });
+
+test('MCP integrations distinguish valid credentials from recent activity', () => {
+  const originalNow = Date.now;
+  Date.now = () => 1_800_000_000_000;
+  try {
+    const html = accountPage({
+      title: 'Account', csrf: 'csrf',
+      user: { id: 1, username: 'tester', role: 'USER' },
+      accounts: [], grants: [],
+      apiTokens: [
+        { id: 1, name: 'Recent bot', scopes: 'mail:read', created_at: 1799999000, expires_at: 1900000000, last_used_at: 1799999900, revoked_at: null },
+        { id: 2, name: 'Idle bot', scopes: 'mail:read', created_at: 1799999000, expires_at: 1900000000, last_used_at: 1799990000, revoked_at: null },
+        { id: 3, name: 'Unused bot', scopes: 'mail:read', created_at: 1799999000, expires_at: 1900000000, last_used_at: null, revoked_at: null },
+      ],
+      mcpUrl: 'https://example.test/mcp', mode: 'read-write', availableTokenScopes: ['mail:read'],
+    });
+    assert.match(html, /Recent activity/);
+    assert.match(html, /Active in last 5 min/);
+    assert.match(html, /No recent activity/);
+    assert.match(html, /No recorded activity/);
+    assert.match(html, /not a persistent online connection/);
+    assert.doesNotMatch(html, /\/static\/style\.css/);
+  } finally {
+    Date.now = originalNow;
+  }
+});
