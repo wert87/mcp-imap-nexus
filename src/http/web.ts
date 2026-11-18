@@ -18,6 +18,7 @@ import {
   loginPage,
   messagePage,
   registerPage,
+  scheduledMailPage,
 } from './views.js';
 
 interface WebOptions {
