@@ -13,6 +13,8 @@ Requires a read-write HTTP configuration with SMTP sending enabled. It uses the 
 - `schedule_email`: queues a message for an ISO-8601 timestamp with timezone; returns a job ID.
 - `list_scheduled`: shows the authenticated user's queue, with optional status filter.
 - `cancel_scheduled`: atomically cancels an unclaimed job.
+- `get_scheduled`: retrieves a job status and metadata.
+- `idempotency_key` on `schedule_email` prevents repeat scheduling for the same user and key.
 
 Only clients with existing `mail:send` permission can use these tools. The worker revalidates the account and mailbox send permission before SMTP transmission. A client disconnect does not stop the worker.
 
@@ -26,8 +28,8 @@ This is an initial implementation, not feature-complete:
 - Scheduling a reply to an existing message and copying attachments from existing messages is not yet implemented.
 - SMTP acceptance is tracked, but saving a copy to the IMAP Sent folder is not yet implemented.
 - Automatic retries for confirmed transient SMTP failures are not yet implemented; SMTP errors are conservatively marked `delivery_unknown`.
-- Revocation of the originating API token after scheduling does not yet revoke already queued jobs. The worker checks the current user and mailbox permissions.
+- Revocation or expiry of an originating personal Bearer token blocks its queued jobs at delivery. OAuth grant revocation is not yet tracked per queued job.
 - There is no administration UI or per-user scheduling permission separate from `mail:send`.
-- No idempotency key or quotas yet.
+- Idempotency keys are supported, but per-user quotas and rate limits are not yet implemented.
 
 Do not set `MCP_IMAP_SCHEDULED_MAIL_ENABLED=true` until these gaps are addressed and the CI test suite passes.
