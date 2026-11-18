@@ -105,7 +105,7 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
     });
     const composer=new MailComposer({
       from:account.smtp!.from??account.imap.user,to:data.to,cc:data.cc,bcc:data.bcc,
-      subject:data.subject??'',text:data.text,html:data.html,messageId:job.messageId,date:new Date(job.createdAt*1000),
+      subject:data.subject??'',text:data.text,html:data.html,messageId:job.messageId,date:new Date(),
       attachments,
       inReplyTo:data.reply_context?.messageId,
       references:[data.reply_context?.references,data.reply_context?.messageId].filter(Boolean).join(' ') || undefined,
