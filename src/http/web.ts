@@ -467,7 +467,7 @@ export function webRouter({ store, config, onUserChanged, scheduledQueue }: WebO
       const value=str(req.body?.[field]).trim();
       if(!value)return [];
       const items=value.split(',').map(v=>v.trim());
-      if(items.length>50 || items.some(v=>! /^[^\\s@,<>]+@[^\\s@,<>]+\\.[^\\s@,<>]+$/.test(v)))
+      if(items.length>50 || items.some(v=>! /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(v)))
         throw new Error('Invalid email address in '+field);
       return items;
     };
