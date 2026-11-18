@@ -5,6 +5,7 @@ import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
 import { ACCESS_LEVELS, type AccessLevel } from '../config.js';
 import type { HttpConfig } from './config.js';
+import type { ScheduledMailQueue } from '../scheduled-mail/queue.js';
 import { randomToken, safeEqual } from './crypto.js';
 import { grantableScopes, normalizeScopes, SCOPES } from './oauth.js';
 import type { MailAccountSettings, Store, User, UserRole } from './store.js';
@@ -22,6 +23,7 @@ import {
 interface WebOptions {
   store: Store;
   config: HttpConfig;
+  scheduledQueue?: ScheduledMailQueue;
   /** Called whenever the mail accounts or grants of a user change. */
   onUserChanged: (userId: number) => void;
 }
@@ -139,7 +141,7 @@ async function testAccount(settings: MailAccountSettings): Promise<string> {
   return result;
 }
 
-export function webRouter({ store, config, onUserChanged }: WebOptions): Router {
+export function webRouter({ store, config, onUserChanged, scheduledQueue }: WebOptions): Router {
   const router = express.Router();
   const secure = config.publicUrl.protocol === 'https:';
   // __Host- cookies are bound to this exact origin; they require the Secure attribute.
@@ -433,6 +435,17 @@ export function webRouter({ store, config, onUserChanged }: WebOptions): Router 
       res.redirect(303, target.href);
     }),
   );
+
+  router.get('/scheduled-mail',authed((req,res,user)=>{
+    render(res,scheduledMailPage({title:'Scheduled Mail',user,csrf:csrfToken(req,res),
+      jobs:scheduledQueue?.list(user.id,undefined,100)??[],
+      counts:scheduledQueue?.counts(user.id)??[],enabled:Boolean(scheduledQueue)}));
+  }));
+  router.post('/scheduled-mail/:id/cancel',authed((req,res,user)=>{
+    if (!scheduledQueue) throw new Error('Scheduled Mail is disabled');
+    scheduledQueue.cancel(user.id,str(req.params.id));
+    res.redirect(303,'/scheduled-mail');
+  }));
 
   // ---- account management ---------------------------------------------------------------------
 
