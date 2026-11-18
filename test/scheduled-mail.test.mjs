@@ -38,3 +38,19 @@ test('worker claim is atomic and stale sending jobs become delivery_unknown', ()
   assert.equal(queue.get(1,job.id)?.status,'delivery_unknown');
   db.close();
 });
+
+test('idempotency keys deduplicate jobs and quota limits active queue', () => {
+  const db=new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE users(id INTEGER PRIMARY KEY); INSERT INTO users(id) VALUES(1)');
+  const queue=new ScheduledMailQueue(db,'test-secret-at-least-32-characters-long');
+  const due=Math.floor(Date.now()/1000)+3600;
+  const first=queue.schedule(1,'default',due,{subject:'Hello'},null,'campaign-001');
+  const repeat=queue.schedule(1,'default',due,{subject:'Hello'},null,'campaign-001');
+  assert.equal(first.id,repeat.id);
+  assert.equal(queue.list(1).length,1);
+  for(let i=1;i<200;i++)queue.schedule(1,'default',due,{subject:String(i)});
+  assert.throws(()=>queue.schedule(1,'default',due,{subject:'over limit'}),/quota exceeded/);
+  assert.equal(queue.cancel(1,first.id),true);
+  assert.doesNotThrow(()=>queue.schedule(1,'default',due,{subject:'one more'}));
+  db.close();
+});
