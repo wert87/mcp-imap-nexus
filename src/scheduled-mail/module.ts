@@ -103,7 +103,7 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
       if(a.content===undefined && a.content_base64===undefined)throw new Error('Attachment content missing');
       return {filename:a.filename,content:a.content_base64!==undefined?Buffer.from(a.content_base64,'base64'):a.content,contentType:a.content_type};
     });
-    const raw=await new MailComposer({
+    const composer=new MailComposer({
       from:account.smtp!.from??account.imap.user,to:data.to,cc:data.cc,bcc:data.bcc,
       subject:data.subject??'',text:data.text,html:data.html,messageId:job.messageId,date:new Date(job.createdAt*1000),
       attachments,
