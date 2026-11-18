@@ -437,6 +437,12 @@ export function webRouter({ store, config, onUserChanged, scheduledQueue }: WebO
     }),
   );
 
+  router.get('/admin/scheduled-mail',authed((req,res,user)=>{
+    if(user.role!=='ADMIN') return res.status(403).send('Forbidden');
+    render(res,scheduledMailPage({title:'Scheduled Mail administration',user,csrf:csrfToken(req,res),
+      jobs:scheduledQueue?.listAll()??[],counts:scheduledQueue?.countsAll()??[],
+      enabled:Boolean(scheduledQueue),admin:true}));
+  }));
   router.get('/scheduled-mail',authed((req,res,user)=>{
     render(res,scheduledMailPage({title:'Scheduled Mail',user,csrf:csrfToken(req,res),
       jobs:scheduledQueue?.list(user.id,undefined,100)??[],
