@@ -377,18 +377,19 @@ export function scheduledMailPage(opts: PageOptions & {
   jobs: import('../scheduled-mail/queue.js').ScheduledEmail[];
   counts: Array<{status:string;total:number}>;
   enabled: boolean;
+  admin?:boolean;
 }):string {
   const csrf=esc(opts.csrf);
   const cards=opts.counts.map(c=>`<div class="col-6 col-lg-3"><div class="card h-100 p-3"><div class="text-body-secondary small">${esc(c.status)}</div><div class="fs-4 fw-semibold">${c.total}</div></div></div>`).join('');
   const rows=opts.jobs.map(j=>`<tr>
-    <td><code>${esc(j.id)}</code></td><td>${esc(j.account)}</td>
+    <td><code>${esc(j.id)}</code></td>${opts.admin?`<td>${j.userId}</td>`:''}<td>${esc(j.account)}</td>
     <td>${esc(new Date(j.sendAt*1000).toISOString().replace('T',' ').slice(0,16))} UTC</td>
     <td><span class="badge text-bg-secondary">${esc(j.status)}</span></td><td>${j.attempts}</td>
     <td class="text-break">${esc(j.lastError??'')}</td>
-    <td>${['scheduled','retry_wait'].includes(j.status)?`<form method="post" action="/scheduled-mail/${encodeURIComponent(j.id)}/cancel"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger btn-sm" type="submit">Cancel</button></form>`:''}</td>
+    <td>${!opts.admin && ['scheduled','retry_wait'].includes(j.status)?`<form method="post" action="/scheduled-mail/${encodeURIComponent(j.id)}/cancel"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger btn-sm" type="submit">Cancel</button></form>`:''}</td>
   </tr>`).join('');
   return page(opts,`<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3 mb-0">Scheduled Mail</h1><span class="badge ${opts.enabled?'text-bg-success':'text-bg-secondary'}">${opts.enabled?'Enabled':'Disabled'}</span></div>
     <p class="text-body-secondary">Queue status for your account. Delivery is handled by the server even if your computer disconnects.</p>
     <div class="row g-3 mb-4">${cards}</div>
-    <div class="table-responsive"><table class="table table-striped table-hover align-middle"><thead><tr><th>Job</th><th>Mailbox</th><th>Send at</th><th>Status</th><th>Attempts</th><th>Last error</th><th>Action</th></tr></thead><tbody>${rows||'<tr><td colspan="7">No scheduled messages</td></tr>'}</tbody></table></div>`);
+    <div class="table-responsive"><table class="table table-striped table-hover align-middle"><thead><tr><th>Job</th>${opts.admin?'<th>User ID</th>':''}<th>Mailbox</th><th>Send at</th><th>Status</th><th>Attempts</th><th>Last error</th><th>Action</th></tr></thead><tbody>${rows||'<tr><td colspan="${opts.admin?8:7}">No scheduled messages</td></tr>'}</tbody></table></div>`);
 }
