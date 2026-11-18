@@ -81,6 +81,7 @@ test('MCP schedules and the server sends after the client disconnects', { skip: 
   const pool = new ConnectionPool();
   const user = await store.createUser('scheduled-user','a scheduled test password');
   const grantId = store.createGrant(user.id,'test-client',['mail:read','mail:organize','mail:send'],'http://localhost/mcp');
+  store.issueTokens(grantId,3600,86400);
   const host = process.env.IMAP_TEST_HOST;
   const account = { name:'work',access:'organize-send',
     imap:{ host,port:3143,secure:false,user:'worker@localhost',password:'test',tlsRejectUnauthorized:false },
