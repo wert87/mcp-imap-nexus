@@ -49,7 +49,7 @@ const addressList = z
   .optional()
   .describe('One address or a list, e.g. "Jane Doe <jane@example.com>".');
 
-const composeSchema = {
+export const composeSchema = {
   account: accountArg,
   to: addressList,
   cc: addressList,
@@ -117,7 +117,7 @@ interface ReplyContext {
   replyTo?: string[];
 }
 
-async function loadReplyContext(client: ImapFlow, ref: { mailbox: string; uid: number }): Promise<ReplyContext> {
+export async function loadReplyContext(client: ImapFlow, ref: { mailbox: string; uid: number }): Promise<ReplyContext> {
   const lock = await client.getMailboxLock(ref.mailbox, { readOnly: true });
   try {
     const msg = await client.fetchOne(String(ref.uid), { uid: true, envelope: true, headers: ['references'] }, { uid: true });
@@ -139,7 +139,7 @@ function fromAddress(account: AccountConfig): string {
   return account.smtp?.from ?? account.imap.user;
 }
 
-async function buildMessage(account: AccountConfig, args: ComposeArgs, reply?: ReplyContext, extra: ComposeExtra = {}) {
+export async function buildMessage(account: AccountConfig, args: ComposeArgs, reply?: ReplyContext, extra: ComposeExtra = {}, date = new Date()) {
   const to = args.to ?? reply?.replyTo;
   const text = extra.text ?? args.text;
   const html = extra.html ?? args.html;
@@ -159,7 +159,7 @@ async function buildMessage(account: AccountConfig, args: ComposeArgs, reply?: R
     subject: subject ?? '',
     text,
     html,
-    date: new Date(),
+    date,
     messageId: `<${randomUUID()}@${domain}>`,
     attachments: [
       ...(args.attachments ?? []).map((a): Mail.Attachment => {
@@ -194,19 +194,15 @@ async function buildMessage(account: AccountConfig, args: ComposeArgs, reply?: R
  * Sends a composed message via SMTP, stores a copy in Sent (optional) and flags the answered
  * original. Used by send_email and reply_message.
  */
-async function deliver(
-  client: ImapFlow,
-  smtp: SmtpSettings,
-  raw: Buffer,
-  envelope: { from: string | false; to: string[] },
-  saveToSent: boolean,
-  answered?: { mailbox: string; uid: number },
-) {
+export async function submitSmtp(smtp: SmtpSettings, raw: Buffer, envelope: { from: string | false; to: string[] }) {
   const transport = nodemailer.createTransport({
     host: smtp.host,
     port: smtp.port,
     secure: smtp.secure,
     auth: smtp.user ? { user: smtp.user, pass: smtp.password ?? '' } : undefined,
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 60_000,
     tls: { rejectUnauthorized: smtp.tlsRejectUnauthorized },
   });
   let info;
@@ -215,7 +211,15 @@ async function deliver(
   } finally {
     transport.close();
   }
+  return info;
+}
 
+export async function archiveDelivery(
+  client: ImapFlow,
+  raw: Buffer,
+  saveToSent: boolean,
+  answered?: { mailbox: string; uid: number },
+) {
   let savedTo: string | undefined;
   let saveError: string | undefined;
   if (saveToSent) {
@@ -235,7 +239,19 @@ async function deliver(
       lock.release();
     }
   }
-  return { info, savedTo, saveError };
+  return { savedTo, saveError };
+}
+
+async function deliver(
+  client: ImapFlow,
+  smtp: SmtpSettings,
+  raw: Buffer,
+  envelope: { from: string | false; to: string[] },
+  saveToSent: boolean,
+  answered?: { mailbox: string; uid: number },
+) {
+  const info = await submitSmtp(smtp, raw, envelope);
+  return { info, ...await archiveDelivery(client, raw, saveToSent, answered) };
 }
 
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;

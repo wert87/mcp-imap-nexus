@@ -26,6 +26,7 @@ export interface HttpConfig {
   downloadLinks: boolean;
   /** Validity of a download link in seconds. */
   downloadTtl: number;
+  scheduledMail?: { minSpacingMs: number };
 }
 
 function bool(value: string | undefined, fallback: boolean, name: string): boolean {
@@ -95,6 +96,9 @@ export function loadHttpConfig(
     accessTokenTtl: int(env.MCP_IMAP_ACCESS_TOKEN_TTL, 3600, 'MCP_IMAP_ACCESS_TOKEN_TTL'),
     refreshTokenTtl: int(env.MCP_IMAP_REFRESH_TOKEN_TTL, 30 * 24 * 3600, 'MCP_IMAP_REFRESH_TOKEN_TTL'),
     downloadLinks: bool(env.MCP_IMAP_DOWNLOAD_LINKS, true, 'MCP_IMAP_DOWNLOAD_LINKS'),
+    scheduledMail: bool(env.MCP_IMAP_SCHEDULED_MAIL, false, 'MCP_IMAP_SCHEDULED_MAIL')
+      ? { minSpacingMs: int(env.MCP_IMAP_SCHEDULED_MIN_SPACING_SECONDS, 60, 'MCP_IMAP_SCHEDULED_MIN_SPACING_SECONDS') * 1000 }
+      : undefined,
     downloadTtl: int(env.MCP_IMAP_DOWNLOAD_TTL, 600, 'MCP_IMAP_DOWNLOAD_TTL'),
   };
 }
