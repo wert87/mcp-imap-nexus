@@ -16,7 +16,7 @@ Requires a read-write HTTP configuration with SMTP sending enabled. It uses the 
 - `get_scheduled`: retrieves a job status and metadata.
 - `idempotency_key` on `schedule_email` prevents repeat scheduling for the same user and key.
 
-Only clients with existing `mail:send` permission can use these tools. The worker revalidates the account and mailbox send permission before SMTP transmission. A client disconnect does not stop the worker.
+Only clients with both `mail:send` and `mail:schedule` permission can use these tools. The worker revalidates the account and mailbox send permission before SMTP transmission. A client disconnect does not stop the worker.
 
 ## Operational behavior
 
