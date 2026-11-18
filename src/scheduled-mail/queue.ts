@@ -41,6 +41,16 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS scheduled_mail_due ON scheduled_mail(state,next_at,send_at);
   CREATE INDEX IF NOT EXISTS scheduled_mail_owner ON scheduled_mail(user_id,send_at,id);
   CREATE INDEX IF NOT EXISTS scheduled_mail_mailbox ON scheduled_mail(user_id,account_id,state,claimed_at);
+  CREATE TRIGGER IF NOT EXISTS scheduled_mail_grant_revoked AFTER DELETE ON grants
+  BEGIN
+    UPDATE scheduled_mail SET state='failed',payload=NULL,detail='Sending authorization revoked or expired.'
+      WHERE user_id=OLD.user_id AND grant_id=OLD.id AND state='queued';
+  END;
+  CREATE TRIGGER IF NOT EXISTS scheduled_mail_mailbox_removed AFTER DELETE ON mail_accounts
+  BEGIN
+    UPDATE scheduled_mail SET state='failed',payload=NULL,detail='Scheduled mailbox removed.'
+      WHERE user_id=OLD.user_id AND account_id=OLD.id AND state='queued';
+  END;
 `;
 
 export class ScheduledQueue {
