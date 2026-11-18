@@ -3,6 +3,9 @@ import { z } from 'zod';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { levelAllows } from '../config.js';
+import { ImapFlow } from 'imapflow';
+import { formatAddresses, parseHeaders } from '../messages.js';
+import { ByteBudget, loadAttachmentRefs } from '../forward.js';
 import type { Store } from '../http/store.js';
 import { ScheduledMailQueue, type ScheduledStatus } from './queue.js';
 
@@ -18,7 +21,7 @@ const scheduleSchema = {
   idempotency_key:z.string().min(8).max(128).optional(),
   send_at:z.string().datetime({offset:true}).describe('ISO 8601 with explicit timezone, e.g. 2026-11-19T10:30:00+01:00'),
 };
-type Email = {reply_context?:{messageId?:string;references?:string;mailbox:string;uid:number};to?:string|string[];cc?:string|string[];bcc?:string|string[];subject?:string;text?:string;html?:string;attachments?:{filename:string;content?:string;content_base64?:string;content_type?:string}[];reply_to_message?:unknown;attach_from_messages?:unknown;save_to_sent?:boolean};
+type Email = {reply_context?:{messageId?:string;references?:string;mailbox:string;uid:number};to?:string|string[];cc?:string|string[];bcc?:string|string[];subject?:string;text?:string;html?:string;attachments?:{filename:string;content?:string;content_base64?:string;content_type?:string}[];reply_to_message?:unknown;attach_from_messages?:Array<{mailbox:string;uid:number;part?:string}>;save_to_sent?:boolean};
 const result=(data:unknown)=>({content:[{type:'text' as const,text:JSON.stringify(data)}],structuredContent:data as Record<string,unknown>});
 function accountFor(store:Store,userId:number,name:string){
   const user=store.getUser(userId);
