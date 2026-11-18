@@ -29,10 +29,12 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
   const scheduledEnabled = process.env.MCP_IMAP_SCHEDULED_MAIL_ENABLED === 'true' && config.allowSend && config.mode === 'read-write';
   const scheduledQueue = scheduledEnabled ? new ScheduledMailQueue(store.db, config.secretKey) : undefined;
   let scheduledBusy = false;
+  let scheduledInFlight: Promise<void> | undefined;
+  let scheduledStopping = false;
   const scheduledTimer = scheduledQueue ? setInterval(() => {
-    if (scheduledBusy) return;
+    if (scheduledBusy || scheduledStopping) return;
     scheduledBusy = true;
-    void (async () => {
+    scheduledInFlight = (async () => {
       try {
         scheduledQueue.recoverUncertain();
         for (let i = 0; i < 10 && await deliverScheduled(store, scheduledQueue); i++) { /* drain bounded batch */ }
@@ -168,7 +170,9 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
     async close() {
       clearInterval(sweeper);
       clearInterval(cleaner);
+      scheduledStopping = true;
       if (scheduledTimer) clearInterval(scheduledTimer);
+      if (scheduledInFlight) await scheduledInFlight;
       await Promise.all([...pools.keys()].map(async (id) => pools.get(id)?.closeAll()));
       pools.clear();
       store.close();
