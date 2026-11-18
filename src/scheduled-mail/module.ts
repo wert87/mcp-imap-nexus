@@ -34,13 +34,13 @@ export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQ
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},
   },async args=>{
     accountFor(store,userId,args.account);
-    if(args.attach_from_messages?.length) throw new Error('Existing-message attachments are not yet supported in scheduled mail.');
     let payload:Record<string,unknown>={...args};
-    if(args.reply_to_message){
+    if(args.reply_to_message || args.attach_from_messages?.length){
       const account=accountFor(store,userId,args.account);
       const imap=new ImapFlow({host:account.imap.host,port:account.imap.port,secure:account.imap.secure,auth:{user:account.imap.user,pass:account.imap.password},tls:{rejectUnauthorized:account.imap.tlsRejectUnauthorized},logger:false});
       try{
         await imap.connect();
+        if(args.reply_to_message){
         const lock=await imap.getMailboxLock(args.reply_to_message.mailbox,{readOnly:true});
         try{
           const msg=await imap.fetchOne(String(args.reply_to_message.uid),{uid:true,envelope:true,headers:['references']},{uid:true});
@@ -49,6 +49,12 @@ export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQ
           const replyTo=formatAddresses(env?.replyTo?.length?env.replyTo:env?.from);
           payload={...payload,to:args.to??replyTo,subject:args.subject??(env?.subject?.match(/^Re:/i)?env.subject:`Re: ${env?.subject??''}`),reply_context:{messageId:env?.messageId,references:parseHeaders(msg.headers)['references']?.join(' '),mailbox:args.reply_to_message.mailbox,uid:args.reply_to_message.uid}};
         }finally{lock.release();}
+        }
+        if(args.attach_from_messages?.length){
+          const attachments=await loadAttachmentRefs(imap,args.attach_from_messages,new ByteBudget());
+          const snapshots=attachments.map(a=>({filename:a.filename??'attachment',content_base64:(a.content as Buffer).toString('base64'),content_type:a.contentType}));
+          payload={...payload,attachments:[...(args.attachments??[]),...snapshots],attach_from_messages:undefined};
+        }
       }finally{await imap.logout().catch(()=>undefined);}
     }
     if(!payload.to && !args.cc && !args.bcc) throw new Error('Recipient required');
@@ -89,7 +95,7 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
       if (!grant || !grant.scopes.includes('mail:send') || !grant.scopes.includes('mail:schedule')) throw new Error('Originating OAuth grant no longer authorized');
     }
     const data=payload as Email;
-    if(data.attach_from_messages) throw new Error('Unsupported queued references');
+    if(data.attach_from_messages?.length) throw new Error('Unresolved queued attachment references');
     const attachments=(data.attachments??[]).map(a=>{
       if(a.content===undefined && a.content_base64===undefined)throw new Error('Attachment content missing');
       return {filename:a.filename,content:a.content_base64!==undefined?Buffer.from(a.content_base64,'base64'):a.content,contentType:a.content_type};
