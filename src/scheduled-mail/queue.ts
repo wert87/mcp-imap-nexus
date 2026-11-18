@@ -96,7 +96,7 @@ export class ScheduledMailQueue {
   }
   /** After a crash the SMTP outcome is unknown: do not automatically resend. */
   recoverUncertain():number {
-    return this.db.prepare(`UPDATE scheduled_mail SET status='delivery_unknown',last_error='Worker interrupted during SMTP send; manual reconciliation required',
-      lease_until=NULL,updated_at=? WHERE status='sending' AND lease_until<?`).run(now(),now()).changes;
+    return Number(this.db.prepare(`UPDATE scheduled_mail SET status='delivery_unknown',last_error='Worker interrupted during SMTP send; manual reconciliation required',
+      lease_until=NULL,updated_at=? WHERE status='sending' AND lease_until<?`).run(now(),now()).changes);
   }
 }
