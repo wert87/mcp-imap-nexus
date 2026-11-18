@@ -134,8 +134,8 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
         attachmentLinker: downloadLinker(config, userId),
         noAccountsHint: `No mail account configured. Add one at ${new URL('/account', config.publicUrl).href}`,
       }));
-      if (scheduledQueue && serverConfig.allowSend) {
-        registerScheduledMailTools(server, scheduledQueue, store, userId, typeof auth.extra?.apiTokenId === 'number' ? auth.extra.apiTokenId : null);
+      if (scheduledQueue && serverConfig.allowSend && granted.schedule) {
+        registerScheduledMailTools(server, scheduledQueue, store, userId, typeof auth.extra?.apiTokenId === 'number' ? auth.extra.apiTokenId : null, typeof auth.extra?.grantId === 'number' ? auth.extra.grantId : null);
       }
       // Stateless Streamable HTTP: one MCP server instance per request, scoped to the token's user and permissions.
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
