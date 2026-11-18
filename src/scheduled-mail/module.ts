@@ -15,6 +15,7 @@ const scheduleSchema = {
   reply_to_message:z.object({mailbox:z.string(),uid:z.number().int().positive()}).optional(),
   attach_from_messages:z.array(z.object({mailbox:z.string(),uid:z.number().int().positive(),part:z.string().optional()})).max(20).optional(),
   save_to_sent:z.boolean().optional(),
+  idempotency_key:z.string().min(8).max(128).optional(),
   send_at:z.string().datetime({offset:true}).describe('ISO 8601 with explicit timezone, e.g. 2026-11-19T10:30:00+01:00'),
 };
 type Email = {to?:string|string[];cc?:string|string[];bcc?:string|string[];subject?:string;text?:string;html?:string;attachments?:{filename:string;content?:string;content_base64?:string;content_type?:string}[];reply_to_message?:unknown;attach_from_messages?:unknown;save_to_sent?:boolean};
@@ -26,7 +27,7 @@ function accountFor(store:Store,userId:number,name:string){
   if(!account || !account.smtp || !levelAllows(account.access,'send')) throw new Error('Mailbox unavailable or SMTP sending disabled');
   return account;
 }
-export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQueue,store:Store,userId:number):void {
+export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQueue,store:Store,userId:number,originTokenId:number|null=null):void {
   server.registerTool('schedule_email',{
     title:'Schedule email',description:'Queue an approved email for server-side SMTP delivery. Requires mail:send. The client may disconnect after scheduling.',
     inputSchema:scheduleSchema,
@@ -38,7 +39,7 @@ export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQ
     if(!args.text && !args.html) throw new Error('Message body required');
     const timestamp=Date.parse(args.send_at);
     if(!Number.isFinite(timestamp)) throw new Error('Invalid send_at');
-    const job=queue.schedule(userId,args.account,Math.floor(timestamp/1000),args);
+    const job=queue.schedule(userId,args.account,Math.floor(timestamp/1000),args,originTokenId,args.idempotency_key);
     return result({id:job.id,status:job.status,send_at:args.send_at});
   });
   server.registerTool('list_scheduled',{
@@ -58,6 +59,10 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
   const {job,payload}=claimed;
   try{
     const account=accountFor(store,job.userId,job.account);
+    if (job.originTokenId !== null) {
+      const token = store.listApiTokens(job.userId).find(t=>t.id===job.originTokenId);
+      if (!token || token.revoked_at || (token.expires_at!==null && token.expires_at<=Date.now()/1000) || !token.scopes.split(' ').includes('mail:send')) throw new Error('Originating token no longer authorized');
+    }
     const data=payload as Email;
     if(data.reply_to_message || data.attach_from_messages) throw new Error('Unsupported queued references');
     const attachments=(data.attachments??[]).map(a=>{
