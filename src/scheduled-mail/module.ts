@@ -106,14 +106,16 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
       attachments,
       inReplyTo:data.reply_context?.messageId,
       references:[data.reply_context?.references,data.reply_context?.messageId].filter(Boolean).join(' ') || undefined,
-    }).compile().build();
+    }).compile();
+    const raw=await composer.build();
+    const envelope=composer.getEnvelope();
     const transport=nodemailer.createTransport({
       host:account.smtp!.host,port:account.smtp!.port,secure:account.smtp!.secure,
       auth:account.smtp!.user?{user:account.smtp!.user,pass:account.smtp!.password??''}:undefined,
       tls:{rejectUnauthorized:account.smtp!.tlsRejectUnauthorized},
     });
     try{
-      await transport.sendMail({raw});
+      await transport.sendMail({raw,envelope});
       // SMTP acceptance is final even if the optional IMAP Sent copy fails.
       queue.complete(job.id,'sent');
       if (data.save_to_sent ?? account.smtp!.saveToSent) {
