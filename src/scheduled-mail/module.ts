@@ -1,0 +1,86 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import nodemailer from 'nodemailer';
+import MailComposer from 'nodemailer/lib/mail-composer/index.js';
+import { levelAllows } from '../config.js';
+import type { Store } from '../http/store.js';
+import { ScheduledMailQueue, type ScheduledStatus } from './queue.js';
+
+const recipients = z.union([z.string(), z.array(z.string())]).optional();
+const attachment = z.object({filename:z.string(),content:z.string().optional(),content_base64:z.string().optional(),content_type:z.string().optional()});
+const scheduleSchema = {
+  account:z.string().min(1), to:recipients, cc:recipients, bcc:recipients,
+  subject:z.string().optional(), text:z.string().optional(), html:z.string().optional(),
+  attachments:z.array(attachment).max(20).optional(),
+  reply_to_message:z.object({mailbox:z.string(),uid:z.number().int().positive()}).optional(),
+  attach_from_messages:z.array(z.object({mailbox:z.string(),uid:z.number().int().positive(),part:z.string().optional()})).max(20).optional(),
+  save_to_sent:z.boolean().optional(),
+  send_at:z.string().datetime({offset:true}).describe('ISO 8601 with explicit timezone, e.g. 2026-11-19T10:30:00+01:00'),
+};
+type Email = {to?:string|string[];cc?:string|string[];bcc?:string|string[];subject?:string;text?:string;html?:string;attachments?:{filename:string;content?:string;content_base64?:string;content_type?:string}[];reply_to_message?:unknown;attach_from_messages?:unknown;save_to_sent?:boolean};
+const result=(data:unknown)=>({content:[{type:'text' as const,text:JSON.stringify(data)}],structuredContent:data as Record<string,unknown>});
+function accountFor(store:Store,userId:number,name:string){
+  const user=store.getUser(userId);
+  if(!user || !user.active) throw new Error('User unavailable');
+  const account=store.accountConfigs(userId).find(a=>a.name===name);
+  if(!account || !account.smtp || !levelAllows(account.access,'send')) throw new Error('Mailbox unavailable or SMTP sending disabled');
+  return account;
+}
+export function registerScheduledMailTools(server:McpServer,queue:ScheduledMailQueue,store:Store,userId:number):void {
+  server.registerTool('schedule_email',{
+    title:'Schedule email',description:'Queue an approved email for server-side SMTP delivery. Requires mail:send. The client may disconnect after scheduling.',
+    inputSchema:scheduleSchema,
+    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},
+  },async args=>{
+    accountFor(store,userId,args.account);
+    if(args.reply_to_message || args.attach_from_messages) throw new Error('Scheduling replies and references to existing attachments is not yet supported.');
+    if(!args.to && !args.cc && !args.bcc) throw new Error('Recipient required');
+    if(!args.text && !args.html) throw new Error('Message body required');
+    const timestamp=Date.parse(args.send_at);
+    if(!Number.isFinite(timestamp)) throw new Error('Invalid send_at');
+    const job=queue.schedule(userId,args.account,Math.floor(timestamp/1000),args);
+    return result({id:job.id,status:job.status,send_at:args.send_at});
+  });
+  server.registerTool('list_scheduled',{
+    title:'List scheduled emails',description:'List your own scheduled emails and delivery statuses.',
+    inputSchema:{status:z.enum(['scheduled','sending','retry_wait','sent','failed','cancelled','delivery_unknown']).optional(),limit:z.number().int().min(1).max(100).optional()},
+    annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  },async args=>result({items:queue.list(userId,args.status as ScheduledStatus|undefined,args.limit)}));
+  server.registerTool('cancel_scheduled',{
+    title:'Cancel scheduled email',description:'Cancel your own queued email if SMTP delivery has not begun.',
+    inputSchema:{id:z.string().uuid()},
+    annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false},
+  },async args=>result({id:args.id,cancelled:queue.cancel(userId,args.id)}));
+}
+export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Promise<boolean>{
+  const claimed=queue.claim();
+  if(!claimed)return false;
+  const {job,payload}=claimed;
+  try{
+    const account=accountFor(store,job.userId,job.account);
+    const data=payload as Email;
+    if(data.reply_to_message || data.attach_from_messages) throw new Error('Unsupported queued references');
+    const attachments=(data.attachments??[]).map(a=>{
+      if(a.content===undefined && a.content_base64===undefined)throw new Error('Attachment content missing');
+      return {filename:a.filename,content:a.content_base64!==undefined?Buffer.from(a.content_base64,'base64'):a.content,contentType:a.content_type};
+    });
+    const raw=await new MailComposer({
+      from:account.smtp!.from??account.imap.user,to:data.to,cc:data.cc,bcc:data.bcc,
+      subject:data.subject??'',text:data.text,html:data.html,messageId:job.messageId,date:new Date(job.createdAt*1000),
+      attachments,
+    }).compile().build();
+    const transport=nodemailer.createTransport({
+      host:account.smtp!.host,port:account.smtp!.port,secure:account.smtp!.secure,
+      auth:account.smtp!.user?{user:account.smtp!.user,pass:account.smtp!.password??''}:undefined,
+      tls:{rejectUnauthorized:account.smtp!.tlsRejectUnauthorized},
+    });
+    try{
+      await transport.sendMail({raw});
+      queue.complete(job.id,'sent');
+    }catch(error){
+      // SMTP may have accepted DATA before a connection failure. Do not blindly retry.
+      queue.complete(job.id,'delivery_unknown',String(error));
+    }finally{transport.close();}
+  }catch(error){queue.complete(job.id,'failed',String(error));}
+  return true;
+}
