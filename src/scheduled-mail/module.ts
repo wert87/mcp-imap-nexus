@@ -101,9 +101,9 @@ export async function deliverScheduled(store:Store,queue:ScheduledMailQueue):Pro
         try {
           await imap.connect();
           const folders=await imap.list();
-          const sent=folders.find(f=>f.specialUse==='\\\\Sent' || f.specialUse==='\\Sent');
+          const sent=folders.find(f=>f.specialUse==='\\Sent');
           if (!sent) throw new Error('Sent folder not found');
-          await imap.append(sent.path,raw,['\\\\Seen']);
+          await imap.append(sent.path,raw,['\\Seen']);
         } catch (error) {
           process.stderr.write(`[mcp-imap] scheduled mail ${job.id}: SMTP accepted; Sent copy failed: ${String(error)}\\n`);
         } finally { await imap.logout().catch(()=>undefined); }
