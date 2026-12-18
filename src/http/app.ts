@@ -16,7 +16,10 @@ import { webRouter } from './web.js';
 import { ScheduledMailQueue } from '../scheduled-mail/queue.js';
 import { registerScheduledMailTools, deliverScheduled } from '../scheduled-mail/module.js';
 
-const POOL_IDLE_MS = 5 * 60 * 1000;
+// Idle IMAP connections are logged out after 4 minutes, checked every 30 seconds: always before
+// imapflow's 5-minute socket timeout, which would close them with a "Socket timeout" error.
+const POOL_IDLE_MS = 4 * 60 * 1000;
+const POOL_SWEEP_MS = 30_000;
 
 export interface HttpApp {
   app: Express;
@@ -66,8 +69,9 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
   const sweeper = setInterval(() => {
     for (const [userId, pool] of pools) {
       if (Date.now() - pool.lastUsed > POOL_IDLE_MS) dropPool(userId);
+      else void pool.closeIdle(POOL_IDLE_MS);
     }
-  }, 60_000);
+  }, POOL_SWEEP_MS);
   const cleaner = setInterval(() => store.cleanup(), 10 * 60_000);
   sweeper.unref();
   cleaner.unref();

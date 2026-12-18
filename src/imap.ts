@@ -25,6 +25,8 @@ interface AccountState {
   key: string;
   client?: ImapFlow;
   mutex: Mutex;
+  /** End of the last operation on this account (ms). */
+  lastUsed: number;
 }
 
 /**
@@ -45,7 +47,7 @@ export class ConnectionPool {
       state = undefined;
     }
     if (!state) {
-      state = { config: account, key, mutex: new Mutex() };
+      state = { config: account, key, mutex: new Mutex(), lastUsed: Date.now() };
       this.states.set(account.name, state);
     }
     state.config = account;
@@ -75,6 +77,35 @@ export class ConnectionPool {
     await client.connect();
     state.client = client;
     return client;
+  }
+
+  /** Records the end of an operation, so idle time is counted from when the connection went quiet. */
+  touch(state: AccountState): void {
+    state.lastUsed = this.lastUsed = Date.now();
+  }
+
+  /**
+   * Logs out connections idle for longer than `maxIdleMs`. Call it before the server or imapflow's
+   * socket timeout (5 minutes) closes them, which would otherwise surface as a "Socket timeout" error.
+   * Runs under the account mutex, so a connection in use is never closed.
+   */
+  async closeIdle(maxIdleMs: number): Promise<void> {
+    await Promise.all(
+      [...this.states.values()].map((state) => {
+        if (!state.client || Date.now() - state.lastUsed <= maxIdleMs) return undefined;
+        return state.mutex.run(async () => {
+          const client = state.client;
+          if (!client || Date.now() - state.lastUsed <= maxIdleMs) return;
+          state.client = undefined;
+          if (!client.usable) return;
+          try {
+            await client.logout();
+          } catch {
+            client.close();
+          }
+        });
+      }),
+    );
   }
 
   async closeAll(): Promise<void> {
@@ -176,6 +207,8 @@ export class AccountManager {
       } catch (err) {
         if (!client.usable && state.client === client) state.client = undefined;
         throw err;
+      } finally {
+        this.pool.touch(state);
       }
     });
   }
