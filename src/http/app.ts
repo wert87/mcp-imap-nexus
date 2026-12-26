@@ -13,7 +13,7 @@ import { downloadLinker, downloadRouter } from './download.js';
 import { grantableScopes, ImapOAuthProvider, permissions, SCOPES } from './oauth.js';
 import { Store } from './store.js';
 import { webRouter } from './web.js';
-import { ScheduledMailQueue } from '../scheduled-mail/queue.js';
+import { ScheduledMailQueue, type Origin } from '../scheduled-mail/queue.js';
 import { registerScheduledMailTools, deliverScheduled } from '../scheduled-mail/module.js';
 
 // Idle IMAP connections are logged out after 4 minutes, checked every 30 seconds: always before
@@ -30,7 +30,7 @@ export interface HttpApp {
 export function createHttpApp(config: HttpConfig, store = new Store(config.dbPath, config.secretKey)): HttpApp {
   // Opt-in module: disabled unless explicitly enabled on the server.
   const scheduledEnabled = process.env.MCP_IMAP_SCHEDULED_MAIL_ENABLED === 'true' && config.allowSend && config.mode === 'read-write';
-  const scheduledQueue = scheduledEnabled ? new ScheduledMailQueue(store.db, config.secretKey) : undefined;
+  const scheduledQueue = scheduledEnabled ? new ScheduledMailQueue(store.db, config.secretKey, config.scheduledMailHistoryDays) : undefined;
   let scheduledBusy = false;
   let scheduledInFlight: Promise<void> | undefined;
   let scheduledStopping = false;
@@ -39,8 +39,8 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
     scheduledBusy = true;
     scheduledInFlight = (async () => {
       try {
-        scheduledQueue.recoverUncertain();
-        for (let i = 0; i < 10 && await deliverScheduled(store, scheduledQueue); i++) { /* drain bounded batch */ }
+        scheduledQueue.maintain();
+        for (let i = 0; i < 10 && await deliverScheduled(store, scheduledQueue, config); i++) { /* drain bounded batch */ }
       } catch (error) {
         process.stderr.write(`[mcp-imap] scheduled mail worker: ${String(error)}\n`);
       } finally { scheduledBusy = false; }
@@ -119,6 +119,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
       const canWrite = config.mode === 'read-write' && granted.organize;
       const client = store.getClient(auth.clientId);
       const user = store.getUser(userId);
+      const mailboxes = store.listMailAccounts(userId);
       const serverConfig: ServerConfig = {
         mode: canWrite ? 'read-write' : 'read-only',
         allowSend: canWrite && config.allowSend && granted.send,
@@ -127,7 +128,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
         notesFolder: config.notesFolder,
         skillFile: config.skillFile,
         actor: `${client?.client_name || auth.clientId} (mcp-imap user ${user?.username ?? userId}, scopes: ${auth.scopes.join(' ')})`,
-        accounts: store.accountConfigs(userId),
+        accounts: mailboxes.map(({ name, settings }) => ({ name, ...settings })),
         maxBodyChars: config.maxBodyChars,
         maxAttachmentBytes: config.maxAttachmentBytes,
         maxBase64Bytes: config.maxBase64Bytes,
@@ -138,8 +139,16 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
         attachmentLinker: downloadLinker(config, userId),
         noAccountsHint: `No mail account configured. Add one at ${new URL('/account', config.publicUrl).href}`,
       }));
-      if (scheduledQueue && serverConfig.allowSend && granted.schedule) {
-        registerScheduledMailTools(server, scheduledQueue, store, userId, typeof auth.extra?.apiTokenId === 'number' ? auth.extra.apiTokenId : null, typeof auth.extra?.grantId === 'number' ? auth.extra.grantId : null);
+      const identity = auth.extra?.scheduleIdentity;
+      const apiId = auth.extra?.apiTokenId;
+      const grantId = auth.extra?.grantId;
+      let origin: Origin | undefined;
+      if (typeof identity === 'string' && identity) {
+        if (typeof apiId === 'number') origin = { kind: 'api', id: apiId, identity };
+        else if (typeof grantId === 'number') origin = { kind: 'oauth', id: grantId, identity };
+      }
+      if (scheduledQueue && serverConfig.allowSend && granted.schedule && origin) {
+        registerScheduledMailTools(server, scheduledQueue, store, config, userId, mailboxes, origin, serverConfig.actor ?? auth.clientId);
       }
       // Stateless Streamable HTTP: one MCP server instance per request, scoped to the token's user and permissions.
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });

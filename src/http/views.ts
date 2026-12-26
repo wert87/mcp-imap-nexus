@@ -397,7 +397,7 @@ export function scheduledMailPage(opts: PageOptions & {
   const rows=opts.jobs.map(j=>`<tr>
     <td><code>${esc(j.id)}</code></td>${opts.admin?`<td>${j.userId}</td>`:''}<td>${esc(j.account)}</td>
     <td>${esc(formatScheduledMailRomeTime(j.sendAt))}</td>
-    <td><span class="badge text-bg-secondary">${esc(j.status)}</span></td><td>${j.attempts}</td>
+    <td><span class="badge text-bg-secondary">${j.delivery?.outcome === 'partial' ? 'partial' : esc(j.status)}</span></td><td>${j.attempts}</td>
     <td class="text-break">${esc(j.lastError??'')}</td>
     <td>${!opts.admin && ['scheduled','retry_wait'].includes(j.status)?`<form method="post" action="/scheduled-mail/${encodeURIComponent(j.id)}/cancel"><input type="hidden" name="csrf" value="${csrf}"><button class="btn btn-outline-danger btn-sm" type="submit">Cancel</button></form>`:''}</td>
   </tr>`).join('');

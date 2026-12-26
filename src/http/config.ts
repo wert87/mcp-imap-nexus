@@ -3,6 +3,7 @@ import { type BaseConfig, ConfigError, type ExtractConfig, type Mode } from '../
 
 export interface HttpConfig {
   mode: Mode;
+  scheduledMailHistoryDays?: number;
   allowSend: boolean;
   allowDelete: boolean;
   logFolder?: string;
@@ -82,8 +83,13 @@ export function loadHttpConfig(
     );
   }
 
+  const historyDays = env.MCP_IMAP_SCHEDULED_HISTORY_DAYS ?? '0';
+  if (!/^\d+$/.test(historyDays) || Number(historyDays) > 3660) {
+    throw new ConfigError('MCP_IMAP_SCHEDULED_HISTORY_DAYS must be an integer from 0 to 3660.');
+  }
   return {
     ...base,
+    scheduledMailHistoryDays: Number(historyDays),
     publicUrl,
     host: env.MCP_IMAP_HTTP_HOST || '127.0.0.1',
     port,

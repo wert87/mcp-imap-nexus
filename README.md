@@ -188,6 +188,16 @@ MCP client ──(4) exchanges code for tokens, calls POST /mcp with Bearer toke
 Server     ──(5) loads the user's encrypted mail accounts, talks IMAP/SMTP
 ```
 
+### Scheduled Mail
+
+Set `MCP_IMAP_SCHEDULED_MAIL_ENABLED=true` on a read-write HTTP server to enable the Scheduled Mail page and MCP tools. MCP clients need `mail:schedule`, which also grants `mail:send`. Scheduling from the web uses the signed-in user's access to the selected mailbox. Administrators can pause processing in the Scheduled Mail page.
+
+The worker checks the original grant or API token and current mailbox before every SMTP attempt. Revoking access or saving mailbox settings invalidates affected pending jobs. Jobs may be scheduled up to one year ahead. Each user may have up to 200 active messages and 64 MiB of encrypted queued content. A queued job expires 24 hours after the original scheduled time. An idempotency key can retry the same request and cannot be reused for a different message.
+
+When SMTP accepts only some recipients, the job is filed under `sent` with `delivery.outcome: "partial"` and the accepted and rejected addresses. An unknown outcome requires manual verification before another send. Successful and partial SMTP acceptance is written to the configured mailbox audit log.
+
+The upgrade changes the existing SQLite schema in place. It keeps records, events and pause settings. Pending messages created before authorization was recorded are marked failed and must be scheduled again. Interrupted attempts become `delivery_unknown` when their lease expires. Completed history is retained by default. To automatically remove old completed records, set `MCP_IMAP_SCHEDULED_HISTORY_DAYS` to a number from 1 to 3660.
+
 ### Permissions (OAuth scopes)
 
 | Scope | Grants |

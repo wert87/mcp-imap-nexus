@@ -5,6 +5,7 @@ import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
 import { ACCESS_LEVELS, levelAllows, type AccessLevel } from '../config.js';
 import type { HttpConfig } from './config.js';
+import { enqueueScheduled } from '../scheduled-mail/module.js';
 import type { ScheduledMailQueue } from '../scheduled-mail/queue.js';
 import { randomToken, safeEqual } from './crypto.js';
 import { grantableScopes, normalizeScopes, SCOPES } from './oauth.js';
@@ -458,11 +459,9 @@ export function webRouter({ store, config, onUserChanged, scheduledQueue }: WebO
       counts:scheduledQueue?.counts(user.id)??[],enabled:Boolean(scheduledQueue),
       paused:scheduledQueue ? !scheduledQueue.isEnabled() : false,mailboxes}));
   }));
-  router.post('/scheduled-mail/new',authed((req,res,user)=>{
+  router.post('/scheduled-mail/new',authed(async (req,res,user)=>{
     if(!scheduledQueue || !scheduledQueue.isEnabled()) throw new Error('Scheduled Mail is not enabled');
     const account=str(req.body?.account);
-    if(!store.accountConfigs(user.id).some(a=>a.name===account && a.smtp && levelAllows(a.access,'send')))
-      throw new Error('Mailbox is not authorized for SMTP sending');
     const parseRecipients=(field:string):string[]=>{
       const value=str(req.body?.[field]).trim();
       if(!value)return [];
@@ -479,7 +478,8 @@ export function webRouter({ store, config, onUserChanged, scheduledQueue }: WebO
     if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})$/.test(dateString))throw new Error('Send time must be ISO 8601 with timezone');
     const ms=Date.parse(dateString);
     if(!Number.isFinite(ms))throw new Error('Invalid send time');
-    scheduledQueue.schedule(user.id,account,Math.floor(ms/1000),{account,to,cc,bcc,subject,text,save_to_sent:true});
+    await enqueueScheduled(store, scheduledQueue, config, user.id, store.listMailAccounts(user.id),
+      { kind: 'web' }, `Web user ${user.username}`, { account, to, cc, bcc, subject, text, send_at: dateString, save_to_sent: true });
     res.redirect(303,'/scheduled-mail');
   }));
   router.post('/scheduled-mail/:id/cancel',authed((req,res,user)=>{
