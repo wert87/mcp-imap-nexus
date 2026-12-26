@@ -183,7 +183,7 @@ export class ImapOAuthProvider implements OAuthServerProvider {
         scopes: apiToken.scopes,
         expiresAt: apiToken.expiresAt,
         resource: new URL(this.resourceUrl),
-        extra: { userId: apiToken.userId, apiTokenId: apiToken.id },
+        extra: { userId: apiToken.userId, apiTokenId: apiToken.id, scheduleIdentity: apiToken.scheduleIdentity },
       };
     }
     const record = this.store.findToken(token, 'access');
@@ -194,7 +194,7 @@ export class ImapOAuthProvider implements OAuthServerProvider {
       scopes: record.grant.scopes,
       expiresAt: record.expiresAt,
       resource: new URL(record.grant.resource),
-      extra: { userId: record.grant.user_id, grantId: record.grant.id },
+      extra: { userId: record.grant.user_id, grantId: record.grant.id, scheduleIdentity: record.grant.scheduleIdentity },
     };
   }
 

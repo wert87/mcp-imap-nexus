@@ -8,11 +8,16 @@ export const MAX_FORWARD_BYTES = 25 * 1024 * 1024;
 
 /** Tracks how many bytes may still be copied into the draft being built. */
 export class ByteBudget {
-  constructor(public remaining = MAX_FORWARD_BYTES) {}
+  remaining: number;
+
+  constructor(private readonly limit = MAX_FORWARD_BYTES) {
+    this.remaining = limit;
+  }
 
   take(bytes: number): void {
     if (bytes > this.remaining) {
-      throw new ToolError(`Attachments exceed the limit of ${MAX_FORWARD_BYTES / 1024 / 1024} MB per draft.`);
+      const limit = this.limit === MAX_FORWARD_BYTES ? '25 MB per draft' : `${this.limit} bytes per message`;
+      throw new ToolError(`Attachments exceed the limit of ${limit}.`);
     }
     this.remaining -= bytes;
   }
