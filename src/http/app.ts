@@ -43,7 +43,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
     pools.delete(userId);
     void pool?.closeAll();
   };
-  const scheduled = config.scheduledMail ? new ScheduledMail(config,store,poolFor) : undefined;
+  const scheduled = config.scheduledMail ? new ScheduledMail(config, store, poolFor) : undefined;
   const sweeper = setInterval(() => {
     for (const [userId, pool] of pools) {
       if (Date.now() - pool.lastUsed > POOL_IDLE_MS) dropPool(userId);
@@ -96,6 +96,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
       const canWrite = config.mode === 'read-write' && granted.organize;
       const client = store.getClient(auth.clientId);
       const user = store.getUser(userId);
+      const mailboxes = store.listMailAccounts(userId);
       const serverConfig: ServerConfig = {
         mode: canWrite ? 'read-write' : 'read-only',
         allowSend: canWrite && config.allowSend && granted.send,
@@ -104,7 +105,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
         notesFolder: config.notesFolder,
         skillFile: config.skillFile,
         actor: `${client?.client_name || auth.clientId} (mcp-imap user ${user?.username ?? userId}, scopes: ${auth.scopes.join(' ')})`,
-        accounts: store.accountConfigs(userId),
+        accounts: mailboxes.map(({ name, settings }) => ({ name, ...settings })),
         maxBodyChars: config.maxBodyChars,
         maxAttachmentBytes: config.maxAttachmentBytes,
         maxBase64Bytes: config.maxBase64Bytes,
@@ -117,8 +118,9 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
       });
       server = instance.server;
       const grantId = Number(auth.extra?.grantId);
-      if (serverConfig.allowSend && Number.isSafeInteger(grantId) && grantId > 0) {
-        scheduled?.register(server,instance.accounts,userId,grantId);
+      const grantIdentity = auth.extra?.grantIdentity;
+      if (serverConfig.allowSend && Number.isSafeInteger(grantId) && grantId > 0 && typeof grantIdentity === 'string' && grantIdentity) {
+        scheduled?.register(server, instance.accounts, mailboxes, userId, grantId, grantIdentity, serverConfig.actor ?? auth.clientId);
       }
       // Stateless Streamable HTTP: one MCP server instance per request, scoped to the token's user and permissions.
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });

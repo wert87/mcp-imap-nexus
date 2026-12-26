@@ -191,7 +191,7 @@ export class ImapOAuthProvider implements OAuthServerProvider {
       scopes: record.grant.scopes,
       expiresAt: record.expiresAt,
       resource: new URL(record.grant.resource),
-      extra: { userId: record.grant.user_id, grantId: record.grant.id },
+      extra: { userId: record.grant.user_id, grantId: record.grant.id, grantIdentity: record.grant.scheduleIdentity },
     };
   }
 

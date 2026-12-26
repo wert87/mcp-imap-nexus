@@ -188,6 +188,22 @@ MCP client ──(4) exchanges code for tokens, calls POST /mcp with Bearer toke
 Server     ──(5) loads the user's encrypted mail accounts, talks IMAP/SMTP
 ```
 
+### Scheduled email
+
+Set `MCP_IMAP_SCHEDULED_MAIL=true` to enable `schedule_email`, `list_scheduled` and `cancel_scheduled` in HTTP read-write mode. The connected app needs OAuth `mail:send` and a mailbox that allows sending. Confirm the recipients, content and time with the user before calling the tool. Pass `send_at` as an ISO timestamp with an offset and reuse an `idempotency_key` when repeating the same request.
+
+The worker runs in the HTTP server and sends even after the client disconnects. Jobs can be scheduled up to 30 days ahead. A queued job becomes ineligible 24 hours after its scheduled time. Results and idempotency keys expire after 30 days. Each user can retain up to 1,000 records, including completed jobs.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `MCP_IMAP_SCHEDULED_MIN_SPACING_SECONDS` | `60` | Minimum time between scheduled SMTP attempts for the same mailbox |
+| `MCP_IMAP_SCHEDULED_MAX_PENDING` | `100` | Pending or in-flight messages per user |
+| `MCP_IMAP_SCHEDULED_MAX_PENDING_BYTES` | `67108864` | Stored encrypted bytes for pending or in-flight messages per user |
+
+Revoking access, removing a mailbox or saving changes to its settings invalidates affected queued messages. The worker checks the original grant and mailbox again before each SMTP attempt. Once an attempt begins, the recipient server may already have accepted the message. An explicit temporary SMTP rejection can be retried up to two times. An uncertain attempt needs a manual check before resending. The `partial` result lists which recipients were accepted and rejected, and the worker records successful and partial deliveries in the configured audit mailbox.
+
+Turning off the feature pauses the worker and hides its tools. If it is enabled again, queued messages still within the delivery window can resume. Upgrading an earlier preview of the scheduler preserves the history, marks old queued messages as failed and marks old in-flight messages as uncertain because the earlier schema did not record the original authorization identity.
+
 ### Permissions (OAuth scopes)
 
 | Scope | Grants |

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,6 +27,7 @@ export interface MailAccountSettings {
 export interface MailAccount {
   id: number;
   name: string;
+  scheduleIdentity: string;
   settings: MailAccountSettings;
 }
 
@@ -50,6 +52,7 @@ export interface Grant {
   resource: string;
   created_at: number;
   last_used_at: number | null;
+  scheduleIdentity: string;
 }
 
 export interface TokenRecord {
@@ -128,6 +131,7 @@ CREATE TABLE IF NOT EXISTS web_sessions (
 `;
 
 type Row = Record<string, unknown>;
+type MailAccountRow = { id: number; name: string; data: string; schedule_identity: string };
 
 export class Store {
   readonly db: DatabaseSync;
@@ -139,6 +143,12 @@ export class Store {
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     this.tx(() => {
       this.db.exec(SCHEMA);
+      for (const table of ['grants', 'mail_accounts']) {
+        if (!this.db.prepare(`PRAGMA table_info(${table})`).all().some(column => column.name === 'schedule_identity')) {
+          this.db.exec(`ALTER TABLE ${table} ADD COLUMN schedule_identity TEXT NOT NULL DEFAULT ''`);
+        }
+        this.db.exec(`UPDATE ${table} SET schedule_identity = lower(hex(randomblob(16))) WHERE schedule_identity = ''`);
+      }
       if (!this.db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'role')) {
         this.db.exec(`
           ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'USER' CHECK (role IN ('ADMIN', 'USER'));
@@ -155,7 +165,7 @@ export class Store {
     this.db.close();
   }
 
-  private tx<T>(fn: () => T): T {
+  tx<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const result = fn();
@@ -315,20 +325,25 @@ export class Store {
     return this.box;
   }
 
+  private mailAccountFromRow(userId: number, row: MailAccountRow): MailAccount {
+    const stored = JSON.parse(this.secretBox().decrypt(row.data, `mail_account:${userId}`));
+    // Accounts saved before v0.3.1 have a readOnly flag instead of an access level.
+    const { readOnly: _legacy, ...settings } = stored;
+    return { id: row.id, name: row.name, scheduleIdentity: row.schedule_identity,
+      settings: { ...settings, access: accessLevelOf(stored) } as MailAccountSettings };
+  }
+
   listMailAccounts(userId: number): MailAccount[] {
     const rows = this.db
-      .prepare('SELECT id, name, data FROM mail_accounts WHERE user_id = ? ORDER BY id')
-      .all(userId) as { id: number; name: string; data: string }[];
-    return rows.map((row) => {
-      const stored = JSON.parse(this.secretBox().decrypt(row.data, `mail_account:${userId}`));
-      // Accounts saved before v0.3.1 have a readOnly flag instead of an access level.
-      const { readOnly: _legacy, ...settings } = stored;
-      return { id: row.id, name: row.name, settings: { ...settings, access: accessLevelOf(stored) } as MailAccountSettings };
-    });
+      .prepare('SELECT id, name, data, schedule_identity FROM mail_accounts WHERE user_id = ? ORDER BY id')
+      .all(userId) as MailAccountRow[];
+    return rows.map(row => this.mailAccountFromRow(userId, row));
   }
 
   getMailAccount(userId: number, id: number): MailAccount | undefined {
-    return this.listMailAccounts(userId).find((a) => a.id === id);
+    const row = this.db.prepare('SELECT id, name, data, schedule_identity FROM mail_accounts WHERE user_id = ? AND id = ?')
+      .get(userId, id) as MailAccountRow | undefined;
+    return row && this.mailAccountFromRow(userId, row);
   }
 
   saveMailAccount(userId: number, id: number | undefined, name: string, settings: MailAccountSettings): number {
@@ -336,13 +351,13 @@ export class Store {
     try {
       if (id === undefined) {
         const result = this.db
-          .prepare('INSERT INTO mail_accounts (user_id, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-          .run(userId, name, data, now(), now());
+          .prepare('INSERT INTO mail_accounts (user_id, name, data, created_at, updated_at, schedule_identity) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(userId, name, data, now(), now(), randomUUID());
         return Number(result.lastInsertRowid);
       }
       const result = this.db
-        .prepare('UPDATE mail_accounts SET name = ?, data = ?, updated_at = ? WHERE id = ? AND user_id = ?')
-        .run(name, data, now(), id, userId);
+        .prepare('UPDATE mail_accounts SET name = ?, data = ?, updated_at = ?, schedule_identity = ? WHERE id = ? AND user_id = ?')
+        .run(name, data, now(), randomUUID(), id, userId);
       if (result.changes === 0) throw new Error('Mail account not found.');
       return id;
     } catch (err) {
@@ -467,8 +482,8 @@ export class Store {
     return this.tx(() => {
       if (!this.getUser(userId)) throw new Error('User is unavailable.');
       const result = this.db
-        .prepare('INSERT INTO grants (user_id, client_id, scopes, resource, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(userId, clientId, scopes.join(' '), resource, now());
+        .prepare('INSERT INTO grants (user_id, client_id, scopes, resource, created_at, schedule_identity) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(userId, clientId, scopes.join(' '), resource, now(), randomUUID());
       return Number(result.lastInsertRowid);
     });
   }
@@ -482,6 +497,7 @@ export class Store {
       resource: String(row.resource),
       created_at: Number(row.created_at),
       last_used_at: row.last_used_at === null ? null : Number(row.last_used_at),
+      scheduleIdentity: String(row.schedule_identity),
     };
   }
 
@@ -527,6 +543,15 @@ export class Store {
       .prepare('SELECT g.id FROM tokens t JOIN grants g ON g.id = t.grant_id WHERE t.token_hash = ? AND g.client_id = ?')
       .get(hashToken(token), clientId) as { id: number } | undefined;
     if (row) this.db.prepare('DELETE FROM grants WHERE id = ?').run(row.id);
+  }
+
+  getActiveGrant(userId: number, grantId: number): Grant | undefined {
+    const row = this.db.prepare(`
+      SELECT g.* FROM grants g
+      WHERE g.user_id = ? AND g.id = ? AND g.schedule_identity != ''
+        AND EXISTS (SELECT 1 FROM tokens t WHERE t.grant_id = g.id AND t.expires_at >= ?)
+    `).get(userId, grantId, now());
+    return row && this.grantFromRow(row);
   }
 
   listGrants(userId: number): (Grant & { client_name?: string })[] {
