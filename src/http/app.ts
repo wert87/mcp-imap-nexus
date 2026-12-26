@@ -7,6 +7,7 @@ import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from '@modelconte
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { ServerConfig } from '../config.js';
 import { ConnectionPool } from '../imap.js';
+import { ScheduledMail } from '../scheduled-mail/index.js';
 import { createServer } from '../server.js';
 import type { HttpConfig } from './config.js';
 import { downloadLinker, downloadRouter } from './download.js';
@@ -42,6 +43,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
     pools.delete(userId);
     void pool?.closeAll();
   };
+  const scheduled = config.scheduledMail ? new ScheduledMail(config, store, poolFor) : undefined;
   const sweeper = setInterval(() => {
     for (const [userId, pool] of pools) {
       if (Date.now() - pool.lastUsed > POOL_IDLE_MS) dropPool(userId);
@@ -94,6 +96,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
       const canWrite = config.mode === 'read-write' && granted.organize;
       const client = store.getClient(auth.clientId);
       const user = store.getUser(userId);
+      const mailboxes = store.listMailAccounts(userId);
       const serverConfig: ServerConfig = {
         mode: canWrite ? 'read-write' : 'read-only',
         allowSend: canWrite && config.allowSend && granted.send,
@@ -102,17 +105,23 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
         notesFolder: config.notesFolder,
         skillFile: config.skillFile,
         actor: `${client?.client_name || auth.clientId} (mcp-imap user ${user?.username ?? userId}, scopes: ${auth.scopes.join(' ')})`,
-        accounts: store.accountConfigs(userId),
+        accounts: mailboxes.map(({ name, settings }) => ({ name, ...settings })),
         maxBodyChars: config.maxBodyChars,
         maxAttachmentBytes: config.maxAttachmentBytes,
         maxBase64Bytes: config.maxBase64Bytes,
         extract: config.extract,
       };
-      ({ server } = createServer(serverConfig, {
+      const instance = createServer(serverConfig, {
         pool: poolFor(userId),
         attachmentLinker: downloadLinker(config, userId),
         noAccountsHint: `No mail account configured. Add one at ${new URL('/account', config.publicUrl).href}`,
-      }));
+      });
+      server = instance.server;
+      const grantId = Number(auth.extra?.grantId);
+      const grantIdentity = auth.extra?.grantIdentity;
+      if (serverConfig.allowSend && Number.isSafeInteger(grantId) && grantId > 0 && typeof grantIdentity === 'string' && grantIdentity) {
+        scheduled?.register(server, instance.accounts, mailboxes, userId, grantId, grantIdentity, serverConfig.actor ?? auth.clientId);
+      }
       // Stateless Streamable HTTP: one MCP server instance per request, scoped to the token's user and permissions.
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on('close', () => {
@@ -146,6 +155,7 @@ export function createHttpApp(config: HttpConfig, store = new Store(config.dbPat
     async close() {
       clearInterval(sweeper);
       clearInterval(cleaner);
+      await scheduled?.close();
       await Promise.all([...pools.keys()].map(async (id) => pools.get(id)?.closeAll()));
       pools.clear();
       store.close();

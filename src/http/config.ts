@@ -26,6 +26,7 @@ export interface HttpConfig {
   downloadLinks: boolean;
   /** Validity of a download link in seconds. */
   downloadTtl: number;
+  scheduledMail?: { minSpacingMs: number; maxPending: number; maxPendingBytes: number };
 }
 
 function bool(value: string | undefined, fallback: boolean, name: string): boolean {
@@ -34,6 +35,15 @@ function bool(value: string | undefined, fallback: boolean, name: string): boole
   if (['1', 'true', 'yes', 'on'].includes(v)) return true;
   if (['0', 'false', 'no', 'off'].includes(v)) return false;
   throw new ConfigError(`Invalid boolean for ${name}: ${value}`);
+}
+
+function scheduledInt(value: string | undefined, fallback: number, name: string, maximum: number): number {
+  if (value === undefined || value === '') return fallback;
+  const n = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n < 1 || n > maximum) {
+    throw new ConfigError(`Invalid number for ${name}: expected an integer from 1 to ${maximum}`);
+  }
+  return n;
 }
 
 function int(value: string | undefined, fallback: number, name: string): number {
@@ -95,6 +105,14 @@ export function loadHttpConfig(
     accessTokenTtl: int(env.MCP_IMAP_ACCESS_TOKEN_TTL, 3600, 'MCP_IMAP_ACCESS_TOKEN_TTL'),
     refreshTokenTtl: int(env.MCP_IMAP_REFRESH_TOKEN_TTL, 30 * 24 * 3600, 'MCP_IMAP_REFRESH_TOKEN_TTL'),
     downloadLinks: bool(env.MCP_IMAP_DOWNLOAD_LINKS, true, 'MCP_IMAP_DOWNLOAD_LINKS'),
+    scheduledMail: bool(env.MCP_IMAP_SCHEDULED_MAIL, false, 'MCP_IMAP_SCHEDULED_MAIL')
+      ? {
+        minSpacingMs: scheduledInt(env.MCP_IMAP_SCHEDULED_MIN_SPACING_SECONDS, 60, 'MCP_IMAP_SCHEDULED_MIN_SPACING_SECONDS', 86400) * 1000,
+        maxPending: scheduledInt(env.MCP_IMAP_SCHEDULED_MAX_PENDING, 100, 'MCP_IMAP_SCHEDULED_MAX_PENDING', 1000),
+        maxPendingBytes: scheduledInt(env.MCP_IMAP_SCHEDULED_MAX_PENDING_BYTES, 64 * 1024 * 1024,
+          'MCP_IMAP_SCHEDULED_MAX_PENDING_BYTES', 1024 * 1024 * 1024),
+      }
+      : undefined,
     downloadTtl: int(env.MCP_IMAP_DOWNLOAD_TTL, 600, 'MCP_IMAP_DOWNLOAD_TTL'),
   };
 }
